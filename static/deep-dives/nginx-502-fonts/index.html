@@ -1,0 +1,948 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>63 Bytes Over the Line — Matt Wilson</title>
+    <meta
+      name="title"
+      content="63 Bytes Over the Line: How Unused Fonts Took Down Production"
+    />
+    <meta
+      name="description"
+      content="A postmortem: a patch-level Next.js upgrade grew asset hashes by five characters, pushing our response headers past NGINX's default 4KB buffer and 502ing every full page load."
+    />
+
+    <meta property="og:type" content="article" />
+    <meta
+      property="og:url"
+      content="https://mattwilson.io/deep-dives/nginx-502-fonts/"
+    />
+    <meta
+      property="og:title"
+      content="63 Bytes Over the Line: How Unused Fonts Took Down Production"
+    />
+    <meta
+      property="og:description"
+      content="A postmortem: a patch-level Next.js upgrade grew asset hashes by five characters, pushing our response headers past NGINX's default 4KB buffer and 502ing every full page load."
+    />
+    <meta property="og:image" content="https://mattwilson.io/og-image.png" />
+
+    <meta property="twitter:card" content="summary_large_image" />
+    <meta
+      property="twitter:url"
+      content="https://mattwilson.io/deep-dives/nginx-502-fonts/"
+    />
+    <meta
+      property="twitter:title"
+      content="63 Bytes Over the Line: How Unused Fonts Took Down Production"
+    />
+    <meta
+      property="twitter:description"
+      content="A postmortem: a patch-level Next.js upgrade grew asset hashes by five characters, pushing our response headers past NGINX's default 4KB buffer and 502ing every full page load."
+    />
+    <meta
+      property="twitter:image"
+      content="https://mattwilson.io/og-image.png"
+    />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,300&family=DM+Mono:wght@300;400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <!-- NAV -->
+    <nav class="nav" id="nav">
+      <div class="nav-inner">
+        <a href="/" class="nav-logo">matt<em>.</em>wilson</a>
+        <ul class="nav-links">
+          <li><a href="/">Home</a></li>
+          <li><a href="/#about">About</a></li>
+          <li><a href="/#tooling">Tooling</a></li>
+          <li><a href="/#deep-dives">Deep Dives</a></li>
+          <li>
+            <a href="/resume.pdf" target="_blank" rel="noopener">Resume</a>
+          </li>
+        </ul>
+        <a href="mailto:matt@mattwilson.io" class="nav-cta">Let's Connect</a>
+      </div>
+    </nav>
+
+    <!-- ARTICLE -->
+    <article class="article-wrap">
+      <a href="/#deep-dives" class="article-back">&larr; Deep Dives</a>
+
+      <div class="article-eyebrow">Infrastructure &middot; Post-Mortem</div>
+      <h1 class="article-title">
+        <strong>63 Bytes</strong> Over the Line: How Unused Fonts Took Down
+        Production After a Patch Upgrade
+      </h1>
+      <div class="article-meta">July 2026 &middot; ~12 min read</div>
+
+      <div class="article-lead">
+        <strong>TL;DR:</strong> A routine dependency bump changed how our
+        framework hashed asset filenames, adding five characters to every font
+        URL. Multiplied across 31 local font files - which we'd registered
+        ourselves when moving fonts off a third-party CDN and in-house, then
+        never revisited - that pushed our HTTP response headers 63 bytes past
+        NGINX's default 4,096-byte buffer. Every full page load started
+        returning <code>502 Bad Gateway</code> the moment the change hit
+        production. Total user-facing impact was 47 minutes. This is the
+        postmortem.
+      </div>
+
+      <div class="article-body">
+        <blockquote>
+          <p>
+            This post assumes you're comfortable with Next.js SSR, HTTP response
+            headers, and a reverse proxy like NGINX.
+          </p>
+        </blockquote>
+
+        <blockquote>
+          <p>
+            <strong>A note on how this was written.</strong> I outlined and
+            drafted the full narrative myself; the AI's role is to help me
+            organize those thoughts into a clearer, better-structured piece.
+            I'll be the first to admit I'm not the strongest writer, and between
+            a busy job and the rest of life I don't have much spare time - AI is
+            what actually lets me get these write-ups out the door. They exist
+            primarily for my own learning and growth as an engineer, which is
+            why I'm comfortable leaning on it here.
+          </p>
+        </blockquote>
+
+        <hr />
+
+        <h2>1. Summary</h2>
+        <p>
+          One morning, minutes after a scheduled production deploy, our
+          monitoring lit up with <code>502 Bad Gateway</code> errors. The
+          symptom was specific and bizarre:
+          <strong
+            >users could log in successfully, and then the very next page load
+            would 502.</strong
+          >
+          Not intermittently. Every full page load, for every user,
+          deterministically.
+        </p>
+        <p>
+          The application is a data-heavy internal analytics platform built on
+          <strong
+            >Next.js (App Router) running on an EC2 instance behind an NGINX
+            reverse proxy, fronted by a load balancer</strong
+          >. Nothing about the outage touched application logic, the database,
+          or the API. The entire failure lived in the size of the HTTP response
+          headers our Next.js server was emitting, and a buffer limit in NGINX
+          that we had never configured and never thought about.
+        </p>
+
+        <div class="article-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Field</th>
+                <th>Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Severity</td>
+                <td>P1 (complete loss of authenticated access)</td>
+              </tr>
+              <tr>
+                <td>Trigger</td>
+                <td>
+                  A patch/minor framework upgrade bundled in a routine
+                  dependency update
+                </td>
+              </tr>
+              <tr>
+                <td>User-facing duration</td>
+                <td>~47 minutes</td>
+              </tr>
+              <tr>
+                <td>Root cause</td>
+                <td>
+                  Response headers exceeded NGINX's default
+                  <code>proxy_buffer_size</code> (4,096 bytes) by 63 bytes
+                </td>
+              </tr>
+              <tr>
+                <td>Underlying cause</td>
+                <td>
+                  31 font files registered for preload; only 9 were actually
+                  used
+                </td>
+              </tr>
+              <tr>
+                <td>Fix scope</td>
+                <td>One file. Font config only. Zero component changes.</td>
+              </tr>
+              <tr>
+                <td>Luck factor</td>
+                <td>
+                  No external customer sessions occurred during the window
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>
+          The rest of this post is the chain of small, individually reasonable
+          decisions that stacked into a house of cards, the diagnostic path we
+          took to find it, and the fix.
+        </p>
+
+        <hr />
+
+        <h2>2. Timeline</h2>
+        <p>
+          Times are relative to the first alert (T+0) to keep this generic. The
+          whole incident, from first report to production restored, was under an
+          hour.
+        </p>
+
+        <div class="article-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Event</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>T+0</td>
+                <td>
+                  On-call notices <code>502 Bad Gateway</code> on the deployed
+                  environment. Alerts confirm it is not a blip.
+                </td>
+              </tr>
+              <tr>
+                <td>T+7</td>
+                <td>
+                  Incident acknowledged. A responder confirms the pattern:
+                  <strong>login works, the next full page load 502s.</strong>
+                </td>
+              </tr>
+              <tr>
+                <td>T+7 to T+16</td>
+                <td>
+                  Decision made:
+                  <strong>restore service first, diagnose second.</strong> We
+                  cut a rollback branch from the last known-good release tag.
+                </td>
+              </tr>
+              <tr>
+                <td>T+16</td>
+                <td>Rollback build packaged.</td>
+              </tr>
+              <tr>
+                <td>T+37</td>
+                <td>
+                  Rollback staged and verified on the staging environment. 502
+                  gone on the old build.
+                </td>
+              </tr>
+              <tr>
+                <td>T+47</td>
+                <td>
+                  Rollback deployed to production. Service fully restored.
+                </td>
+              </tr>
+              <tr>
+                <td>T+47 onward</td>
+                <td>
+                  Root-cause investigation begins in earnest on staging, now
+                  decoupled from the outage.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>
+          The key call here was ordering.
+          <strong>We rolled back before we understood the bug.</strong> A
+          rollback to the previous release tag is a known-safe operation; a
+          root-cause fix under incident pressure is not. Restoring service was
+          our first priority, and it let us focus our debugging without the
+          added pressure of a live production outage.
+        </p>
+
+        <hr />
+
+        <h2>3. The symptoms, and why they were the whole clue</h2>
+        <p>Before the mechanism, review the symptom table.</p>
+
+        <div class="article-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Action</th>
+                <th>Result</th>
+                <th>Why (in hindsight)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Submit login form</td>
+                <td>&#9989; Works</td>
+                <td>
+                  Login route returns a small JSON response. Tiny headers.
+                </td>
+              </tr>
+              <tr>
+                <td>Land on the page after login (full document load)</td>
+                <td>&#10060; 502</td>
+                <td>
+                  Full SSR HTML render emits a
+                  <code>Link: rel=preload</code> header for
+                  <strong>every</strong> registered font.
+                </td>
+              </tr>
+              <tr>
+                <td>Navigate via an in-app <code>&lt;Link&gt;</code></td>
+                <td>&#9989; Works</td>
+                <td>
+                  Client-side nav fetches an RSC payload (JSON), ~300 bytes of
+                  headers, <strong>no font preloads.</strong>
+                </td>
+              </tr>
+              <tr>
+                <td>Type that same URL into the address bar and hit enter</td>
+                <td>&#10060; 502</td>
+                <td>
+                  Now it's a full document load again. Same page, opposite
+                  result.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>
+          That last row is the tell.
+          <strong
+            >The identical page worked through client-side navigation and failed
+            through a hard navigation.</strong
+          >
+        </p>
+        <p>
+          There was even an accidental bypass that deepened the confusion at
+          first: the post-login redirect used a client-side
+          <code>router.push()</code>, so the redirect target loaded fine. It was
+          only when someone refreshed, or opened a page in a new tab, that the
+          502 appeared. "Works right after login, breaks on refresh" sounds like
+          a session bug. It wasn't. It was the type of navigation all along.
+        </p>
+
+        <blockquote>
+          <h3>Concept box: why full loads and client navigations differ</h3>
+          <p>
+            On a <strong>full document load</strong>, Next.js server-renders the
+            whole HTML page. As part of that response it advertises the fonts
+            the page will need, using HTTP
+            <code>Link: &lt;url&gt;; rel=preload</code>
+            header entries so the browser can start fetching them early. One
+            header entry per registered font face.
+          </p>
+          <p>
+            On a
+            <strong>client-side <code>&lt;Link&gt;</code> navigation</strong>,
+            there is no new HTML document. React fetches a React Server
+            Components (RSC) payload - essentially JSON describing what changed
+            - and the browser reuses the fonts it already has. No document, no
+            preload headers.
+          </p>
+          <p>
+            So the two navigation styles produce structurally different response
+            headers for the <em>same page</em>. That's the crack the bug fell
+            through.
+          </p>
+        </blockquote>
+
+        <hr />
+
+        <h2>4. Root cause analysis</h2>
+        <p>
+          The outage was the collision of two things that were each fine on
+          their own: <strong>too many preloaded fonts</strong>, and
+          <strong
+            >a framework upgrade that made every asset URL slightly
+            longer.</strong
+          >
+        </p>
+
+        <h3>4a. The latent problem: 31 fonts, 22 of them dead weight</h3>
+        <p>
+          Early in the project we bought a commercial admin template to skip
+          weeks of boilerplate - login screen, nav shell, a themed component
+          library, and fonts, all pre-wired. We stripped it down to a baseline
+          and built our real product on top.
+        </p>
+        <p>
+          Here's the part I want to be precise about, because it's easy to pin
+          on the template and that would be wrong:
+          <strong
+            >the 31 font files were not something we inherited. We introduced
+            them ourselves.</strong
+          >
+        </p>
+        <p>
+          What the template actually shipped with, font-wise, was small:
+          <strong
+            >two <code>&lt;link&gt;</code> tags pulling two font families from a
+            hosted font CDN</strong
+          >
+          (think Google Fonts) in the document <code>&lt;head&gt;</code>. Two
+          network calls. Nothing that would ever trouble an HTTP header buffer.
+        </p>
+        <p>
+          Later, as the app matured, we decided to move font loading in-house
+          using the framework's built-in local-font system and drop the CDN
+          entirely. The rationale was sound, and it's the generally recommended
+          direction: serving fonts from your own origin removes a third-party
+          DNS/TLS round-trip, closes a privacy leak (every page view otherwise
+          pings the CDN with the user's IP and user-agent), and removes a class
+          of font-swap layout shift.
+        </p>
+        <p>
+          The catch was in <em>how</em> I did the migration. At the time, the
+          local-font API didn't let me point at a family and pick up every
+          weight and style automatically - each face had to be declared
+          explicitly. So to preserve the exact set of weights, italics, and
+          bolds the CDN had been serving, I did the quick-and-dirty thing: I
+          opened up the two families, enumerated every weight and style in use,
+          downloaded each file, and registered them one by one. That is how two
+          <code>&lt;link&gt;</code> tags turned into
+          <strong>31 registered local font files</strong> - 18 faces of the
+          primary family (nine weights, normal and italic), 12 of a secondary
+          family we barely used, and a logo asset. It rendered correctly and
+          threw no errors or warnings we noticed at the time, so we moved on.
+        </p>
+
+        <blockquote>
+          <h3>Concept box: what "font preloading" actually costs</h3>
+          <p>
+            A preload tells the browser:
+            <em
+              >fetch this now, at high priority, before you've even parsed the
+              CSS that references it.</em
+            >
+          </p>
+          <pre><code>&lt;link rel="preload" href="/font.woff2" as="font" type="font/woff2" crossorigin&gt;</code></pre>
+          <p>
+            Preloading one or two above-the-fold faces is a clear win - it
+            collapses a serial chain of "download HTML &rarr; download CSS
+            &rarr; parse CSS &rarr; discover font &rarr; fetch font" into a head
+            start.
+          </p>
+          <p>
+            But each preload is a high-priority fetch that competes with
+            genuinely critical resources (JS, CSS, the LCP image). Preload
+            twenty faces the page may never use and you're not optimizing -
+            you're forcing the browser to prioritize bytes nobody needs, and
+            you're bloating the response headers that advertise them. Preloading
+            is a scalpel, not a default-on firehose.
+          </p>
+        </blockquote>
+
+        <p>
+          When you register a local font this way, the framework emits a preload
+          <code>Link</code> header entry for it on every full page render. So
+          the real trade I'd made wasn't "two network calls for 31 tidy local
+          files." It was "two network calls for
+          <strong
+            >31 preload header entries stamped onto every server-rendered
+            response.</strong
+          >"
+        </p>
+        <p>
+          I'll own this one. I was a junior engineer at the time,
+          single-handedly building out the frontend, and I didn't have the
+          experience to recognize the code smell. My mental model was shallow -
+          <em>31 local imports, resolved server-side, fonts render, done</em> -
+          and I never took the step of understanding how the local-font API
+          actually surfaced those files to the browser. The connection I missed
+          is the entire bug: each of those registrations doesn't just load a
+          file, it adds a line to the response headers. The fonts rendered
+          correctly, there were more urgent features in the pipeline, and "good
+          enough" won. It should have been a step-back moment. It wasn't.
+        </p>
+        <p>Here is what the header block looked like, by the numbers:</p>
+
+        <div class="article-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Component</th>
+                <th>Size</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>Link</code> header (31 preload entries)</td>
+                <td>3,707 bytes</td>
+              </tr>
+              <tr>
+                <td>Standard response headers (cookies, content-type, etc.)</td>
+                <td>~452 bytes</td>
+              </tr>
+              <tr>
+                <td><strong>Total response header block</strong></td>
+                <td><strong>~4,159 bytes</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>4b. The NGINX buffer nobody configured</h3>
+        <p>
+          Our NGINX config never set <code>proxy_buffer_size</code>. That means
+          it used the platform default, which on 64-bit Linux is
+          <strong>one memory page: 4,096 bytes.</strong>
+        </p>
+        <p>
+          <code>proxy_buffer_size</code> controls the buffer NGINX uses to read
+          the <em>first part</em> of the upstream response - specifically the
+          status line and the response headers. If the upstream's headers don't
+          fit in that single buffer, NGINX doesn't stream them anyway. It gives
+          up on the response and returns a <code>502</code>, with this exact log
+          line:
+        </p>
+        <pre><code>upstream sent too big header while reading response header from upstream</code></pre>
+        <p>
+          At 4,159 bytes of headers against a 4,096-byte buffer, we were
+          <strong>63 bytes over.</strong> Which raises the obvious question: if
+          we were already over the limit, why did production work at all right
+          up until the deploy?
+        </p>
+        <p>We weren't over the limit before. We were <em>just under</em> it.</p>
+
+        <h3>4c. The trigger: a hash-encoding change in a patch upgrade</h3>
+        <p>
+          The deploy that morning included a batch of routine dependency
+          updates. Buried in it was a
+          <strong>minor-version framework bump</strong> whose changelog said
+          nothing dramatic. But that release included an upstream change to the
+          bundler (<a
+            href="https://github.com/vercel/next.js/pull/91137"
+            target="_blank"
+            rel="noopener"
+            >vercel/next.js#91137</a
+          >): asset content hashes switched from hex to base40 encoding.
+        </p>
+        <p>
+          The net effect on filenames was concrete and measurable: the
+          content-hash segment in asset filenames grew from
+          <strong>8 characters to 13 characters.</strong>
+        </p>
+        <p>
+          Every hashed asset filename got 5 characters longer. Fonts are hashed
+          assets. Each of our 31 font URLs grew by 5 characters:
+        </p>
+        <pre><code>31 fonts × 5 characters ≈ 155 bytes
+4,159 - 155 = 4,004 bytes   (before the upgrade: under the 4,096 limit)
+4,159 bytes                 (after the upgrade: 63 bytes over, permanently)</code></pre>
+        <p>
+          That's the whole bug. A patch-level upgrade that touched
+          <em>filename encoding</em> silently pushed a header block that had
+          been living 90-odd bytes under a buffer limit to 63 bytes over it. No
+          application code changed. No font changed. Just the length of some
+          strings in a header.
+        </p>
+
+        <h3>The full chain</h3>
+        <pre><code>Template shipped 2 CDN font links
+        │
+        ▼
+We migrated fonts in-house         →  registered 31 local faces = 31 preload Link header entries per full render
+        │
+        ▼
+Header block sits at ~4,004 bytes   →  quietly under NGINX's 4,096-byte default buffer
+        │
+        ▼
+Framework minor upgrade             →  asset hashes grow 8 → 13 chars (+5 per URL)
+        │
+        ▼
++155 bytes                          →  header block hits 4,159 bytes (63 over)
+        │
+        ▼
+NGINX: "upstream sent too big header"  →  502 on every full page load</code></pre>
+
+        <hr />
+
+        <h2>5. Diagnosis: how we actually found it</h2>
+        <p>
+          We didn't get to that clean chain on the first try. The morning-of
+          investigation was hypothesis elimination on staging, and it's worth
+          showing because the process is more reusable than the answer.
+        </p>
+        <p>
+          The suspect deploy bundled several changes. We had three candidates
+          and worked them like a bisect:
+        </p>
+        <ol>
+          <li>
+            <strong
+              >Hypothesis: a circular-dependency cleanup changed module init
+              order.</strong
+            >
+            We reverted it on staging. The 502 persisted.
+            <strong>Eliminated.</strong>
+          </li>
+          <li>
+            <strong
+              >Hypothesis: an ESLint plugin migration changed build
+              output.</strong
+            >
+            We reverted that too, on top of the first revert. The 502 persisted.
+            <strong>Eliminated.</strong>
+          </li>
+          <li>
+            <strong>Remaining suspect: the batch of dependency updates</strong>
+            (which contained the framework bump), versus a purely feature-level
+            change with no infra footprint.
+          </li>
+        </ol>
+        <p>
+          At this point we stopped guessing at the application layer and read
+          the NGINX error log. The
+          <code>upstream sent too big header</code> line reframed the entire
+          problem. This was never an application bug. It was a
+          response-header-size bug. From there, connecting "header too big" to
+          "we emit a preload header per font" to "we register 31 fonts" took one
+          grep of the font config.
+        </p>
+        <p>
+          The lesson embedded in the diagnosis:
+          <strong
+            >when navigation type determines success, read the proxy logs before
+            you read your own code.</strong
+          >
+          We spent our initial efforts reverting application-layer changes
+          because that's the code we own and understand. The answer was one line
+          in a log from the layer we'd never configured.
+        </p>
+
+        <hr />
+
+        <h2>6. The fix</h2>
+        <p>
+          The root-cause fix was scoped to a single file: the local-font
+          configuration. No component changed, because the fonts we removed were
+          never actually used in rendering - they were registered, preloaded,
+          and ignored.
+        </p>
+        <p>We reduced font registrations from <strong>31 to 9</strong>:</p>
+        <ul>
+          <li>
+            Kept the primary family at the weights the app genuinely uses.
+          </li>
+          <li>
+            Dropped the ultra-light weights (100/200/300) nobody rendered.
+          </li>
+          <li>Dropped every italic except the single one in real use.</li>
+          <li>
+            Dropped the entire secondary family except one weight, kept only
+            because a theme token still referenced it.
+          </li>
+        </ul>
+        <p>The result:</p>
+
+        <div class="article-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Metric</th>
+                <th>Before</th>
+                <th>After</th>
+                <th>Change</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Registered fonts</td>
+                <td>31</td>
+                <td>9</td>
+                <td>-71%</td>
+              </tr>
+              <tr>
+                <td>Response header block</td>
+                <td>~4,159 bytes</td>
+                <td>~1,477 bytes</td>
+                <td><strong>-64%</strong></td>
+              </tr>
+              <tr>
+                <td>Headroom under 4,096-byte buffer</td>
+                <td>-63 bytes (over)</td>
+                <td>+2,619 bytes</td>
+                <td>Comfortable</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>
+          That 2,619 bytes of headroom matters. It absorbs future framework
+          upgrades, deployment-id suffixes on asset URLs, and variable cookie
+          sizes, without flirting with the limit again.
+        </p>
+
+        <h3>The fork in the road: fix the config, or fix the cause?</h3>
+        <p>There's a second, tempting fix: bump NGINX's buffer.</p>
+        <pre><code># The defensive one-liner
+proxy_buffer_size 8k;</code></pre>
+        <p>
+          We documented this as a defensive option and deliberately
+          <strong>did not rely on it as the fix.</strong> Here's the reasoning,
+          because it's the most useful decision in the whole incident:
+        </p>
+        <ul>
+          <li>
+            Raising <code>proxy_buffer_size</code> to <code>8k</code> would have
+            stopped the 502 instantly. But it would have left 22 unused fonts
+            preloading on every page, still bloating headers, still competing
+            for browser fetch priority, still growing with every future upgrade.
+            We'd have paid for the buffer with a slower page and a hidden
+            liability that would resurface at <code>8k</code> someday.
+          </li>
+          <li>
+            Removing the dead fonts fixed the <em>actual</em> problem - the
+            header block was oversized because it was advertising resources
+            nobody used. Once that was gone, the buffer default was fine.
+          </li>
+        </ul>
+        <p>
+          The config change treats the symptom. The font change treats the
+          disease. We treated the disease, and noted the buffer bump as a
+          belt-and-suspenders option for anyone who wants defense in depth. (If
+          you run Next.js behind NGINX and can't audit your fonts today, raising
+          <code>proxy_buffer_size</code> is a perfectly good stopgap - just
+          don't mistake it for a fix.)
+        </p>
+
+        <hr />
+
+        <h2>7. Prevention: the dev/prod parity gap</h2>
+        <p>
+          The deepest lesson isn't about fonts. It's about
+          <strong>why this was invisible locally.</strong>
+        </p>
+        <p>
+          In local development, your browser talks to the Next.js dev server
+          <em>directly</em>. There is no reverse proxy in the loop, so there is
+          no <code>proxy_buffer_size</code>, so there is no buffer to overflow.
+          The exact same oversized header block that 502s in production sails
+          through in development, because the component that rejects it isn't
+          running on your laptop.
+        </p>
+        <p>
+          This is a dev/prod parity gap, and it hides an entire class of
+          failures. Anything that lives in the proxy layer - header limits,
+          buffer sizes, timeout behavior, body-size caps - is simply absent from
+          the default local stack. You can't catch a bug with a tool you don't
+          run.
+        </p>
+        <p>We evaluated two prevention options:</p>
+        <p>
+          <strong>Option A: a full-page-load header-size E2E test.</strong> A
+          browser test that navigates via hard loads (not just
+          <code>&lt;Link&gt;</code> clicks), captures the response headers, and
+          asserts the total stays under a threshold with margin. The catch: to
+          be meaningful it needs the proxy in the loop, so it's a manual gate
+          against a full local stack rather than a cheap CI check.
+        </p>
+        <p>
+          <strong
+            >Option B: run NGINX locally via Docker Compose, mirroring the
+            production defaults.</strong
+          >
+          This closes the parity gap directly - a developer who oversizes the
+          headers sees the <em>identical</em> 502 on their machine, before it
+          ever reaches production. The tradeoff is adding Docker as a
+          development dependency and keeping the local proxy config in sync with
+          production.
+        </p>
+        <p>
+          Both are reasonable. The framing that matters:
+          <strong
+            >a bug that can only manifest behind a proxy can only be caught
+            behind a proxy.</strong
+          >
+          If production runs a component, your test environment should too.
+        </p>
+
+        <hr />
+
+        <h2>8. Lessons learned</h2>
+        <ol>
+          <li>
+            <strong>Unused dependencies accumulate risk silently.</strong> Those
+            22 dead fonts sat in the config for well over a year, harmless,
+            until an unrelated upgrade turned them into an outage. Dead code
+            isn't neutral. It's a loaded liability waiting for a trigger.
+          </li>
+          <li>
+            <strong
+              >Patch and minor version bumps can carry outsized side
+              effects.</strong
+            >
+            The changelog entry was about hash <em>encoding</em>. The impact was
+            a production outage. "It's just a minor bump" is exactly the
+            assumption that lets a five-character string change take down a
+            login flow.
+          </li>
+          <li>
+            <strong
+              >Client-side and server-side navigation produce fundamentally
+              different HTTP responses.</strong
+            >
+            Internalizing this turns a baffling "works via link, fails via
+            refresh" symptom into an immediate "check response header size"
+            instinct. It's a useful mental model for debugging infrastructure
+            behind a proxy.
+          </li>
+          <li>
+            <strong
+              >Infrastructure defaults were written for a different era.</strong
+            >
+            NGINX's 4,096-byte header buffer - one memory page - is a sensible
+            default for a world of lean, hand-written responses. Modern
+            frameworks emit far richer headers (preloads, early hints,
+            deployment metadata). When a decades-old default meets a framework
+            that treats headers as a resource-optimization channel, the default
+            can quietly become a ceiling.
+          </li>
+          <li>
+            <strong>Restore first, understand second.</strong> Rolling back to a
+            known-good tag before diagnosing turned a P1 into a controlled
+            investigation. Debugging under "the site is down" pressure is how a
+            one-line fix becomes a three-line mistake.
+          </li>
+        </ol>
+        <p>
+          The whole thing came down to 63 bytes. Not a logic error, not a race
+          condition, not a bad query - just a header block that grew five
+          characters at a time until it crossed a line nobody knew was there.
+        </p>
+
+        <hr />
+
+        <h2>Further Reading</h2>
+        <ul>
+          <li>
+            <a
+              href="https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_buffer_size"
+              target="_blank"
+              rel="noopener"
+              >NGINX <code>proxy_buffer_size</code> /
+              <code>proxy_buffers</code></a
+            >
+            - the buffer at the center of this incident
+          </li>
+          <li>
+            <a
+              href="https://nextjs.org/docs/app/building-your-application/optimizing/fonts"
+              target="_blank"
+              rel="noopener"
+              >Next.js font optimization (<code>next/font</code>)</a
+            >
+            - how local fonts and preloading work
+          </li>
+          <li>
+            <a
+              href="https://nextjs.org/docs/app/api-reference/components/font"
+              target="_blank"
+              rel="noopener"
+              ><code>next/font/local</code> API reference</a
+            >
+          </li>
+          <li>
+            <a
+              href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Link"
+              target="_blank"
+              rel="noopener"
+              >MDN: the <code>Link</code> HTTP header</a
+            >
+          </li>
+          <li>
+            <a
+              href="https://developer.mozilla.org/en-US/docs/Web/HTML/Attributes/rel/preload"
+              target="_blank"
+              rel="noopener"
+              >MDN: <code>rel=preload</code></a
+            >
+            - the mechanism, and its costs
+          </li>
+          <li>
+            <a
+              href="https://react.dev/reference/rsc/server-components"
+              target="_blank"
+              rel="noopener"
+              >React Server Components</a
+            >
+            - why client navigation ships JSON, not HTML
+          </li>
+          <li>
+            <a
+              href="https://github.com/vercel/next.js/pull/91137"
+              target="_blank"
+              rel="noopener"
+              >The upstream change that triggered it (vercel/next.js#91137)</a
+            >
+            - hex to base40 asset hashes
+          </li>
+        </ul>
+
+        <hr />
+
+        <p>
+          <em
+            >Written after a real P1. Framework and infrastructure versions and
+            behaviors described are as of early 2026; buffer defaults and
+            framework internals change, so verify against your own stack.</em
+          >
+        </p>
+      </div>
+    </article>
+
+    <!-- FOOTER -->
+    <div class="footer-wrap">
+      <div class="footer-inner">
+        <span class="footer-copy"
+          >&copy; 2026 Matt Wilson &middot; mattwilson.io</span
+        >
+        <nav class="footer-links" aria-label="Footer links">
+          <a
+            href="https://linkedin.com/in/mattwwilson"
+            target="_blank"
+            rel="noopener"
+            >LinkedIn</a
+          >
+          <span class="footer-sep">/</span>
+          <a
+            href="https://github.com/Mattwwilson34"
+            target="_blank"
+            rel="noopener"
+            >GitHub</a
+          >
+          <span class="footer-sep">/</span>
+          <a href="mailto:matt@mattwilson.io">matt@mattwilson.io</a>
+          <span class="footer-sep">/</span>
+          <span class="footer-location">Durham, NC</span>
+        </nav>
+      </div>
+    </div>
+
+    <script src="/main.js" defer></script>
+  </body>
+</html>

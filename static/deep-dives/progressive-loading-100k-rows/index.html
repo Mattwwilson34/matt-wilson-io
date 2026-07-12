@@ -1,0 +1,941 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>From 3 Minutes to 15 Seconds — Matt Wilson</title>
+    <meta
+      name="title"
+      content="From 3 Minutes to 15 Seconds: Loading 100,000 Rows Into the Browser on Purpose"
+    />
+    <meta
+      name="description"
+      content="We deliberately ship an entire 100,000+ row dataset to the browser, against standard pagination advice, because the product promise was instant search over a complete population. Three iterations, three caching layers, and one instructive race condition."
+    />
+
+    <meta property="og:type" content="article" />
+    <meta
+      property="og:url"
+      content="https://mattwilson.io/deep-dives/progressive-loading-100k-rows/"
+    />
+    <meta
+      property="og:title"
+      content="From 3 Minutes to 15 Seconds: Loading 100,000 Rows Into the Browser on Purpose"
+    />
+    <meta
+      property="og:description"
+      content="We deliberately ship an entire 100,000+ row dataset to the browser, against standard pagination advice, because the product promise was instant search over a complete population. Three iterations, three caching layers, and one instructive race condition."
+    />
+    <meta property="og:image" content="https://mattwilson.io/og-image.png" />
+
+    <meta property="twitter:card" content="summary_large_image" />
+    <meta
+      property="twitter:url"
+      content="https://mattwilson.io/deep-dives/progressive-loading-100k-rows/"
+    />
+    <meta
+      property="twitter:title"
+      content="From 3 Minutes to 15 Seconds: Loading 100,000 Rows Into the Browser on Purpose"
+    />
+    <meta
+      property="twitter:description"
+      content="We deliberately ship an entire 100,000+ row dataset to the browser, against standard pagination advice, because the product promise was instant search over a complete population. Three iterations, three caching layers, and one instructive race condition."
+    />
+    <meta
+      property="twitter:image"
+      content="https://mattwilson.io/og-image.png"
+    />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,300&family=DM+Mono:wght@300;400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <!-- NAV -->
+    <nav class="nav" id="nav">
+      <div class="nav-inner">
+        <a href="/" class="nav-logo">matt<em>.</em>wilson</a>
+        <ul class="nav-links">
+          <li><a href="/">Home</a></li>
+          <li><a href="/#about">About</a></li>
+          <li><a href="/#tooling">Tooling</a></li>
+          <li><a href="/#deep-dives">Deep Dives</a></li>
+          <li>
+            <a href="/resume.pdf" target="_blank" rel="noopener">Resume</a>
+          </li>
+        </ul>
+        <a href="mailto:matt@mattwilson.io" class="nav-cta">Let's Connect</a>
+      </div>
+    </nav>
+
+    <!-- ARTICLE -->
+    <article class="article-wrap">
+      <a href="/#deep-dives" class="article-back">&larr; Deep Dives</a>
+
+      <div class="article-eyebrow">
+        Full-Stack Architecture &middot; Performance
+      </div>
+      <h1 class="article-title">
+        From <strong>3 Minutes to 15 Seconds</strong>: Loading 100,000 Rows
+        Into the Browser on Purpose
+      </h1>
+      <div class="article-meta">July 2026 &middot; ~15 min read</div>
+
+      <div class="article-lead">
+        <strong>TL;DR:</strong> We deliberately ship an entire 100,000+ row
+        dataset to the browser, against the standard "always paginate" advice,
+        because the product promise was instant search and filtering over a
+        complete population. Getting there took three iterations: sequential
+        chunked loading with real profiling, an interactive-first parallel
+        batching rewrite, and finally dedicated cached backend endpoints with
+        scheduled cache warming. Cold loads went from
+        <strong>2-3 minutes to under 15 seconds</strong>, and along the way we
+        hit an instructive race condition between optimistic updates and
+        background data loading.
+      </div>
+
+      <div class="article-body">
+        <blockquote>
+          <p>
+            This post is a retrospective on work I did with a small team on a
+            healthcare analytics platform, written as much for my own
+            understanding as for anyone else. Details are generalized, and the
+            code samples are simplified reconstructions written for this post,
+            not production code. It assumes familiarity with React, client-side
+            data fetching, and REST pagination.
+          </p>
+        </blockquote>
+
+        <details class="ai-note">
+          <summary>How Claude was used in writing this post</summary>
+          <div class="ai-note-body">
+            <p>
+              Short version: the engineering is mine, and so is the first
+              draft. Claude helps me get it published.
+            </p>
+            <ul>
+              <li>
+                <strong>Engineering and source material.</strong> All work
+                described here was done by me. The background and technical
+                detail come from reviewing my own PRs, their summaries, and our
+                post-mortems.
+              </li>
+              <li>
+                <strong>Research.</strong> Claude helped gather outside
+                documentation and sources. I read each one myself to judge
+                relevance and applicability before it informed the post.
+              </li>
+              <li>
+                <strong>Drafting.</strong> With the material gathered, I sat
+                down and wrote the rough draft manually in Neovim.
+              </li>
+              <li>
+                <strong>Editing.</strong> Claude then assisted with edits,
+                organization, and structure.
+              </li>
+            </ul>
+            <p>
+              Like most of us I don't have much spare time, and these write-ups
+              happen on weekends. Claude is what lets me actually finish them
+              instead of leaving them half-written. They exist primarily for my
+              own learning and growth as an engineer.
+            </p>
+          </div>
+        </details>
+
+        <hr />
+
+        <h2>1. The problem</h2>
+        <p>
+          The platform serves clinical users (care managers, physicians,
+          nurses) who work against a roster of patients attributed to their
+          care organization. Rosters range from tens of thousands of rows to
+          several hundred thousand, and each row carries well over a hundred
+          fields.
+        </p>
+        <p>
+          There were two distinct user stories to serve. Some users need to get
+          in, find one patient, and get out in under a minute. Others live in
+          the product all day and use it as their primary work surface. Both
+          groups are medical professionals, mostly non-technical, already
+          stretched thin, and any friction in the workflow contributes directly
+          to the burnout problem the product is supposed to help with.
+        </p>
+        <p>
+          The interaction that mattered most was search.
+          <strong
+            >A user types a name and expects the row to appear as they type,
+            the way it does in a spreadsheet.</strong
+          >
+        </p>
+
+        <hr />
+
+        <h2>2. Why not just paginate?</h2>
+        <p>
+          Server-side pagination was the default answer, and it was the backend
+          team's initial instinct. It is the simplest solution to "large
+          dataset, small payloads," and it is the right default for most
+          applications. We rejected it for this product, but it is worth being
+          honest about the reasoning and the alternatives.
+        </p>
+        <p>
+          The core problem is what pagination does to search and filtering
+          semantics. If the client holds 5,000 of 100,000 rows, every search
+          has to round-trip to the server. The feedback loop becomes: type,
+          submit, spinner, results, and then a reset back to page one when the
+          search is cleared. Each interaction costs a network round trip
+          instead of a keystroke.
+        </p>
+        <p>
+          Worse than slow feedback is <em>misleading</em> feedback. If a user
+          filters or sorts the subset that happens to be loaded, they get an
+          answer that looks complete and is silently wrong.
+          <strong
+            >For clinical workflows, a confidently wrong "no results" is worse
+            than a slow correct one.</strong
+          >
+        </p>
+        <p>
+          Pagination also degrades a cluster of smaller interactions that users
+          read as product quality: column sorting resets scroll position,
+          multi-select across pages needs bookkeeping, exports need a separate
+          server path, and "how many match this filter" becomes an API feature
+          instead of a property the client already knows.
+        </p>
+
+        <h3>Alternatives we considered</h3>
+        <p>
+          To be fair to pagination, there were ways to make it feel better, and
+          they are the right call in other contexts:
+        </p>
+        <ul>
+          <li>
+            <strong>Debounced server-side search with fast indexes.</strong> A
+            dedicated search index (Postgres trigram/full-text, or a search
+            engine) can make server search feel near-instant. The cost is new
+            infrastructure, index freshness management, and reimplementing
+            every grid feature (sort, filter, aggregate) as an API contract.
+          </li>
+          <li>
+            <strong>Hybrid loading.</strong> Serve the first page immediately
+            and only pull the full dataset when the user touches search or
+            filters. This defers the transfer cost but makes the first search
+            interaction the slowest one, which is exactly the interaction we
+            cared about most.
+          </li>
+          <li>
+            <strong>Server-driven grid mode.</strong> Data grid libraries
+            support server-side row models where the grid translates every
+            interaction into a query. This scales to arbitrary data sizes, but
+            every feature becomes a backend feature, and latency shows up
+            inside every interaction rather than once at load time.
+          </li>
+        </ul>
+        <p>
+          We chose the contrarian option: get the entire dataset into the
+          browser and make that fast enough to be acceptable. The rest of this
+          post is about what "fast enough" took.
+        </p>
+
+        <hr />
+
+        <h2>3. The building blocks</h2>
+        <p>Two library choices made the client-side approach plausible at all.</p>
+        <p>
+          <strong>A virtualized data grid</strong> (we used MUI X Data Grid
+          Pro, but AG Grid and TanStack Table offer the same capability).
+          Virtualization means the grid only renders the rows currently visible
+          in the viewport, plus a small buffer, and recycles DOM nodes as the
+          user scrolls.
+          <strong
+            >100,000 rows in memory is fine; 100,000 rows in the DOM is
+            not.</strong
+          >
+          With virtualization the DOM holds maybe 20-40 row elements regardless
+          of dataset size, so scroll performance is decoupled from row count.
+          The
+          <a
+            href="https://mui.com/x/react-data-grid/virtualization/"
+            target="_blank"
+            rel="noopener"
+            >MUI virtualization docs</a
+          >
+          cover the mechanics. This is the load-bearing decision: without row
+          virtualization, nothing downstream matters.
+        </p>
+        <p>
+          <strong>TanStack Query</strong> for fetching and caching. It is the
+          de facto standard for server state in React, and the specific
+          features that mattered were client-side caching keyed by query
+          identity and fine-grained cache manipulation via
+          <code>setQueryData</code>. That second one becomes important later,
+          both as the mechanism that made things work and as the thing that
+          caused our best bug.
+        </p>
+        <p>
+          One constraint worth mentioning: the backend API stayed
+          conventionally paginated (limit/offset). The API is a product surface
+          consumed by third parties, and they get standard REST semantics. All
+          of the "load everything" behavior lives in the client and a thin
+          server-side transformation layer. I think this was the right
+          separation: the aggressive client behavior is an implementation
+          detail of one consumer, not a property of the API.
+        </p>
+
+        <hr />
+
+        <h2>4. Version 1: measure first</h2>
+        <p>
+          The naive version, one request for ~90,000 rows, failed in the
+          obvious ways: a very long wait with no progress feedback and a
+          payload in the tens of megabytes with all-or-nothing failure
+          semantics.
+        </p>
+        <p>
+          So v1 fetched sequentially in 4,000-row chunks through TanStack
+          Query's <code>useInfiniteQuery</code>, unwrapping each page into the
+          grid as it arrived. Before optimizing anything, we profiled a single
+          chunk request end to end:
+        </p>
+
+        <div class="article-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Layer</th>
+                <th>Operation</th>
+                <th>Avg time</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Backend (Django)</td>
+                <td>database query execution</td>
+                <td>~10ms</td>
+              </tr>
+              <tr>
+                <td>Backend (Django)</td>
+                <td>pagination</td>
+                <td>~480ms</td>
+              </tr>
+              <tr>
+                <td>Backend (Django)</td>
+                <td>DRF serialization</td>
+                <td><strong>~1,350ms</strong></td>
+              </tr>
+              <tr>
+                <td>Server middle layer</td>
+                <td>total</td>
+                <td>~1,977ms</td>
+              </tr>
+              <tr>
+                <td>Client</td>
+                <td>total per 4k-row request</td>
+                <td>~2,005ms</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>
+          The surprise: the database was essentially free at ~10ms.
+          <strong
+            >Roughly 75% of backend time was Django REST Framework
+            serialization</strong
+          >, turning model instances into JSON. This matches what others have
+          documented about DRF serializer overhead on large querysets (Haki
+          Benita's
+          <a
+            href="https://hakibenita.com/django-rest-framework-slow"
+            target="_blank"
+            rel="noopener"
+            >"Why is Django REST Framework so slow?"</a
+          >
+          is the canonical writeup). If we had guessed instead of measured, we
+          would have optimized the query layer and gained nothing.
+        </p>
+        <p>
+          I also built a small production-safe testing harness that let us vary
+          the batch size at runtime and profile total load time and per-request
+          time. Batch size tuning is a real tradeoff curve: bigger batches
+          amortize per-request overhead (auth, serialization setup, HTTP
+          overhead) but increase time-to-first-feedback and make each failure
+          more expensive. We landed on
+          <strong>~5,000 rows per request, roughly 5MB per payload.</strong>
+        </p>
+        <p>
+          v1 shipped with a total cold load around 1-3 minutes depending on
+          roster size, but with progress feedback and instant revisits within a
+          session thanks to the client cache. Usable, not good.
+        </p>
+
+        <hr />
+
+        <h2>5. The memory question</h2>
+        <p>
+          The obvious objection to all of this: what does holding the full
+          dataset do to browser memory?
+        </p>
+        <p>
+          Fully loaded, the tab's footprint measured around
+          <strong>150MB</strong>. To decide whether that was acceptable, we
+          looked at what comparable applications already demand: browser-based
+          EMRs and CRMs that our users run all day commonly sit in the hundreds
+          of megabytes per tab. Our users' hardware floor was hospital
+          workstations, which are not powerful, but which already run these
+          heavier applications.
+        </p>
+        <p>
+          I want to be careful not to overstate this argument. "Other apps are
+          worse" is a justification with a ceiling, and the ceiling is real: at
+          500,000+ rows with hundreds of fields each, you are staring at
+          potentially 500MB+ of JS heap, and somewhere in that range the
+          approach stops working, especially on low-end hardware. Honest
+          mitigations if we hit that wall, roughly in order of preference:
+        </p>
+        <ol>
+          <li>
+            Trim fields: the grid does not need every one of 100+ keys; a
+            column-driven field selection could cut payload and heap
+            substantially.
+          </li>
+          <li>
+            Time-window the data where the domain allows it (event-style data
+            has a natural time axis; a roster does not).
+          </li>
+          <li>
+            Concede and move to a server-side row model for the largest
+            customers.
+          </li>
+        </ol>
+        <p>
+          We accepted the tradeoff knowingly for datasets in the ~100k range,
+          and it has held up in production, but I would describe this as a
+          decision with a known expiration condition rather than a solved
+          problem.
+        </p>
+
+        <hr />
+
+        <h2>6. Version 2: interactive first, complete later</h2>
+        <p>
+          v1's remaining problem was that "usable" only began when loading
+          finished. v2 restructured loading around a principle I would now
+          reach for by default:
+          <strong
+            >make the app interactive on the first response and treat
+            completeness as a background concern.</strong
+          >
+        </p>
+        <p>The sequence:</p>
+        <ol>
+          <li>
+            Fetch the first 100 rows and render immediately. The grid is
+            interactive within a couple of seconds, and the response metadata
+            (total count) tells us exactly how many background batches remain.
+          </li>
+          <li>
+            Fetch the remaining batches in parallel rather than as a dependent
+            sequential chain.
+          </li>
+          <li>
+            Merge completed batches into grid state without disturbing whatever
+            the user is doing: active filters, sorts, and selections must
+            survive each merge.
+          </li>
+          <li>
+            Show explicit progress ("12,000 of 96,000 loaded") so users know
+            search results may be incomplete while loading.
+          </li>
+          <li>
+            Track failed batches individually and surface a retry action. Never
+            silently drop a batch: a partial dataset that admits it is partial
+            is fine, a partial dataset pretending to be complete is the
+            misleading-results problem all over again.
+          </li>
+        </ol>
+        <p>
+          Point 4 deserves emphasis because it is the cheap fix for the
+          correctness problem that made us reject pagination. During the
+          loading window, client-side search has the same "silently incomplete
+          results" hazard as a paginated grid. The progress indicator converts
+          a correctness bug into a communicated limitation, which for a
+          15-second window is an acceptable contract.
+        </p>
+
+        <h3>The cache-shape decision</h3>
+        <p>
+          There is a subtlety in step 3 that shaped everything after it. Users
+          navigate away and back constantly, and nobody will wait through a
+          reload because they clicked into a detail page. TanStack Query's
+          cache solves this, but caching the <em>paginated</em> response shape
+          would mean re-running the unwrap-and-merge processing on every mount.
+        </p>
+        <p>
+          So the loader normalizes as it goes: batches are merged into a
+          <strong>single flat cache entry</strong>, an array of rows under one
+          query key, rather than being left as pages. Once loading completes,
+          any component can consume the full dataset as a plain array with zero
+          processing, and navigation back to the grid is instant.
+        </p>
+        <p>
+          Simplified to its skeleton, the whole v2 loader is about this much
+          code (the production version adds retry policies, progress events,
+          and abort handling):
+        </p>
+        <pre><code>// TanStack Query v5. `fetchRows` POSTs { offset, limit } and returns
+// { rows, totalCount }.
+const BATCH_SIZE = 5_000;
+
+async function loadRoster(queryClient: QueryClient, cacheKey: QueryKey) {
+  // First 100 rows: the grid renders now, and totalCount tells us
+  // exactly how many background batches remain.
+  const first = await fetchRows({ offset: 0, limit: 100 });
+  queryClient.setQueryData&lt;Row[]&gt;(cacheKey, first.rows);
+
+  const offsets: number[] = [];
+  for (let o = 100; o &lt; first.totalCount; o += BATCH_SIZE) offsets.push(o);
+
+  // Parallel batches, each merged into the single flat cache entry
+  // as it lands. Failures are recorded per batch, never swallowed.
+  const failedOffsets: number[] = [];
+  await Promise.all(
+    offsets.map(async (offset) =&gt; {
+      try {
+        const batch = await fetchRows({ offset, limit: BATCH_SIZE });
+        queryClient.setQueryData&lt;Row[]&gt;(cacheKey, (rows = []) =&gt; [
+          ...rows,
+          ...batch.rows,
+        ]);
+      } catch {
+        failedOffsets.push(offset);
+      }
+    })
+  );
+
+  return { failedOffsets }; // drives the user-facing retry action
+}</code></pre>
+        <p>
+          Note that the merge is a functional update over whatever is currently
+          in the cache. That detail is about to matter.
+        </p>
+        <p>
+          One wrinkle: because rows contain protected health information,
+          request parameters travel in POST bodies rather than URL query
+          strings. A common misconception (one I held) is that this is about
+          encryption; it is not, since TLS encrypts query strings and bodies
+          equally in transit. The actual reason is that
+          <strong>URLs persist in places bodies do not</strong>: server access
+          logs, browser history, referrer headers, and any analytics tooling
+          that records page URLs (<a
+            href="https://owasp.org/www-community/vulnerabilities/Information_exposure_through_query_strings_in_url"
+            target="_blank"
+            rel="noopener"
+            >OWASP calls this out directly</a
+          >). The practical cost is that a lot of HTTP-layer and framework
+          tooling assumes GET for reads: HTTP-level caching keys on URLs, and
+          framework data caches are generally built around GET semantics
+          (Next.js, for example,
+          <a
+            href="https://nextjs.org/docs/app/guides/caching-without-cache-components"
+            target="_blank"
+            rel="noopener"
+            >does not cache POST route handler responses</a
+          >). TanStack Query itself is method-agnostic since cache identity
+          comes from the query key you construct, but we had to be deliberate
+          about deriving keys from the request body instead of getting
+          URL-based identity for free.
+        </p>
+        <p>
+          With v2, the grid was interactive in a couple of seconds, but a
+          cache-cold full load still took 2-3 minutes on large rosters. The
+          client had stopped being the bottleneck; each request was still
+          paying that ~1.4s serialization cost on the backend.
+        </p>
+
+        <hr />
+
+        <h2>7. The race condition</h2>
+        <p>
+          Before the backend work, the bug. This is the part of the project I
+          would keep even if I had to cut everything else, because it is a
+          clean example of a failure mode that emerges when two
+          individually-correct patterns compose.
+        </p>
+        <p>
+          The platform has a tagging feature: users apply tags to rows, and tag
+          mutations use optimistic updates so the UI responds instantly. The
+          optimistic update writes the new tag directly into the TanStack Query
+          cache entry for the grid data via <code>onMutate</code>, then the
+          server request confirms it.
+        </p>
+        <p>
+          Separately, the progressive loader was also writing to that same
+          cache entry, merging in each background batch as it completed.
+        </p>
+        <p>
+          Each pattern was correct in isolation. Composed, they raced: a user
+          applies a tag while batches are still streaming in, the optimistic
+          update lands in the cache, and then a later merge step replaces the
+          list state and silently wipes the tag. From the user's perspective,
+          <strong
+            >tags applied during the loading window just disappeared.</strong
+          >
+        </p>
+        <p>The collision, reduced to its shape:</p>
+        <pre><code>// Writer 1 - tag mutation, the documented optimistic-update pattern:
+onMutate: ({ memberId, tag }) =&gt; {
+  queryClient.setQueryData&lt;Row[]&gt;(cacheKey, (rows = []) =&gt;
+    rows.map((row) =&gt;
+      row.id === memberId ? { ...row, tags: [...row.tags, tag] } : row
+    )
+  );
+};
+
+// Writer 2 - leftover v1 merge logic that still fired when the load
+// completed, rebuilding list state from the raw fetched pages:
+queryClient.setQueryData&lt;Row[]&gt;(cacheKey, () =&gt;
+  pages.flatMap((page) =&gt; page.rows)
+);
+// The fetched rows predate the tag. The rebuild makes the fetch
+// response the source of truth, and the optimistic tag is gone.</code></pre>
+        <p>What makes this bug instructive:</p>
+        <ul>
+          <li>
+            <strong>It hid during development.</strong> With small fixture
+            datasets, loading completes in a moment and the vulnerable window
+            barely exists. With 100k rows in production, the window is 15+
+            seconds of normal usage.
+          </li>
+          <li>
+            <strong>Neither pattern was wrong.</strong> Optimistic cache
+            updates are the documented TanStack approach. Merging batches into
+            the cache was the whole loading strategy. The bug lives entirely in
+            their interaction.
+          </li>
+          <li>
+            <strong>The failure was silent.</strong> Nothing threw. No request
+            failed. Data just reverted.
+          </li>
+        </ul>
+        <p>
+          The fix was to make the two writers aware of each other: the defunct
+          v1 rebuild logic was stripped out, tag mutations became aware of the
+          loader's cache structure, and every merge treats the current cache
+          entry as the source of truth for rows the user has already touched:
+        </p>
+        <pre><code>// One merge discipline for every writer: append rows that are new,
+// never rebuild rows that are already present.
+queryClient.setQueryData&lt;Row[]&gt;(cacheKey, (rows = []) =&gt; {
+  const known = new Set(rows.map((row) =&gt; row.id));
+  return [...rows, ...batch.rows.filter((row) =&gt; !known.has(row.id))];
+});</code></pre>
+        <p>
+          The general lesson I took:
+          <strong
+            >when multiple actors write to a shared cache, every writer needs
+            to know the cache's full lifecycle, or writes need to go through a
+            single merge point.</strong
+          >
+          "Last write wins" is a fine default until two writers have different
+          ideas about what the whole value is.
+        </p>
+
+        <blockquote>
+          <h3>Sidebar: the rollback memory tradeoff</h3>
+          <p>
+            The optimistic update implementation had its own size-driven
+            tradeoff worth recording. The textbook TanStack rollback pattern is
+            snapshot-and-restore: copy the cache entry in
+            <code>onMutate</code>, restore it in <code>onError</code>. With a
+            multi-megabyte cache entry, snapshotting means briefly doubling
+            memory for every mutation. We instead mutated the cache directly
+            and stored only the reverse diff needed to undo the specific
+            change. More code and more care in exchange for not paying a
+            full-copy tax on every tag click; at small data sizes I would take
+            the snapshot pattern every time.
+          </p>
+        </blockquote>
+
+        <hr />
+
+        <h2>8. Owning the backend contract</h2>
+        <p>
+          The endgame was accepting that the frontend could not fix the
+          remaining 2-3 minutes alone, because the cost was per-request backend
+          serialization.
+        </p>
+        <p>
+          The serialized output for a given customer's roster changes on a
+          data-pipeline cadence (hours), while it was being recomputed on every
+          request. That is a caching problem, but caching the existing
+          endpoints was awkward because they conflated two contracts:
+          third-party consumers need live queries with full filter/sort/
+          pagination semantics, while the grid needs exactly one thing, the
+          full dataset, as fast as possible. Every filter parameter a cached
+          endpoint accepts multiplies cache keys and shrinks hit rates.
+        </p>
+        <p>So the endpoints were split:</p>
+        <ul>
+          <li>
+            <strong>Live endpoints</strong> kept full REST semantics for API
+            consumers, no caching.
+          </li>
+          <li>
+            <strong>Cached endpoints</strong> for internal grid consumption,
+            accepting ordering parameters only. Filter parameters are
+            deliberately ignored so the cache key space stays tiny and hit
+            rates stay high. Responses come from a server-side cache with a
+            roughly two-hour TTL, chosen to match the underlying data pipeline
+            cadence while keeping clinical data acceptably fresh.
+          </li>
+        </ul>
+        <p>Two supporting pieces made the cached endpoints safe to rely on.</p>
+        <p>
+          <strong>Scheduled cache warming.</strong> A teammate built a
+          scheduled job (an AWS Lambda on a timer) that makes real requests
+          against the cached endpoints on the same cadence as the TTL, with the
+          TTL set slightly longer than the warming interval so the cache never
+          goes cold in practice. Without warming, one unlucky user per expiry
+          window pays the full multi-minute cost; with it, effectively nobody
+          does. The honest caveat: cache warming is a scheduled process that
+          can itself fail, so the system needs the slow path to still work and
+          ideally alerting on warmer failures.
+        </p>
+        <p>
+          <strong>A near-miss worth recording.</strong> While wiring the new
+          cached route into the backend, an existing path-matching predicate
+          guarding a data-correctness filter almost excluded the new path
+          silently:
+        </p>
+        <pre><code># Guard that restricts member endpoints to currently-active members:
+if request.path.endswith("/members/"):
+    queryset = filter_currently_attributed(queryset)
+
+# The new cached route is "/members/cached/", which does not end with
+# "/members/". The guard silently skips it, and the cached endpoint
+# returns inactive patients. No error, no failing request, just wrong data.</code></pre>
+        <p>
+          It was caught in self-review of the change. The takeaway is about
+          string-matching on URL paths as a routing-adjacent mechanism: suffix
+          and substring predicates encode assumptions that new routes will
+          violate silently. Explicit route sets, or at minimum tests that
+          enumerate which paths a predicate matches, are cheap insurance.
+        </p>
+        <p>
+          The frontend then routed the two consumers to their two contracts:
+          the grid reads the cached endpoint (through a thin server-side proxy
+          that enriches responses with user-generated data like tags, which
+          changes far more often than the roster), while an interactive
+          patient-search dialog elsewhere in the app kept using the live
+          endpoint because it genuinely needs fresh, filtered queries. One
+          dataset, two access patterns, two endpoints; conflating them had been
+          the original mistake.
+        </p>
+
+        <hr />
+
+        <h2>9. Results</h2>
+
+        <div class="article-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Metric</th>
+                <th>Before</th>
+                <th>After</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Cold full load (~100k rows)</td>
+                <td>2-3 minutes</td>
+                <td><strong>under 15 seconds</strong></td>
+              </tr>
+              <tr>
+                <td>Time to interactive grid</td>
+                <td>end of load</td>
+                <td>~2 seconds</td>
+              </tr>
+              <tr>
+                <td>Revisit within a session</td>
+                <td>full reload</td>
+                <td>instant (client cache)</td>
+              </tr>
+              <tr>
+                <td>Search/filter/sort latency</td>
+                <td>n/a (incomplete data)</td>
+                <td>keystroke-speed, full dataset</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>
+          The stack that produces the 15 seconds: server-side response caching
+          with scheduled warming (eliminates per-request serialization),
+          parallel ~5MB batches (fills the pipe on cache-cold loads), and
+          client-side normalized caching (eliminates repeat loads entirely).
+          Each layer covers a different failure of the layer below it.
+        </p>
+        <p>
+          The system has now been in production for over two years across
+          customers with very different roster sizes, which I take as
+          reasonable evidence the tradeoffs were priced correctly for this
+          domain, though not as evidence they generalize.
+        </p>
+
+        <hr />
+
+        <h2>10. When to copy this, and when to just paginate</h2>
+        <p>
+          This pattern earned its complexity under a specific set of
+          conditions, and I would not reach for it without most of them:
+        </p>
+        <ul>
+          <li>
+            <strong
+              >The product promise is instant interaction over a complete
+              dataset.</strong
+            >
+            If users would accept a search round trip, paginate and keep your
+            life simple.
+          </li>
+          <li>
+            <strong>The dataset is bounded.</strong> 100k-500k rows of wide
+            records is the viable band. Millions of rows, or unbounded growth,
+            means server-side row models or a search index.
+          </li>
+          <li>
+            <strong>Correctness over a partial dataset is dangerous.</strong>
+            Our strongest argument was that filtering a subset produces
+            silently wrong answers. If partial results are merely inconvenient
+            in your domain, this argument does not transfer.
+          </li>
+          <li>
+            <strong
+              >Data freshness tolerance is measured in hours, not
+              seconds.</strong
+            >
+            The whole caching layer depends on it. A trading blotter or
+            live-ops dashboard cannot accept a two-hour TTL.
+          </li>
+          <li>
+            <strong>Your users' sessions are long or repeated.</strong> The
+            client-cache payoff assumes people return to the grid many times
+            per session.
+          </li>
+        </ul>
+        <p>
+          And the costs, plainly: you take on distributed-systems-flavored
+          problems inside a browser tab (the race condition), a memory budget
+          with a real ceiling, a second set of backend endpoints to maintain,
+          and a cache-warming process that must be monitored. Pagination has
+          none of those problems. It just also does not deliver
+          spreadsheet-speed search over a complete dataset, and that was the
+          product.
+        </p>
+
+        <hr />
+
+        <h2>Further Reading</h2>
+        <ul>
+          <li>
+            <a
+              href="https://mui.com/x/react-data-grid/virtualization/"
+              target="_blank"
+              rel="noopener"
+              >MUI X Data Grid: Virtualization</a
+            >
+          </li>
+          <li>
+            <a
+              href="https://tanstack.com/query/latest/docs/framework/react/reference/useInfiniteQuery"
+              target="_blank"
+              rel="noopener"
+              >TanStack Query: Infinite Queries</a
+            >
+          </li>
+          <li>
+            <a
+              href="https://tanstack.com/query/latest/docs/framework/react/guides/optimistic-updates"
+              target="_blank"
+              rel="noopener"
+              >TanStack Query: Optimistic Updates</a
+            >
+          </li>
+          <li>
+            <a
+              href="https://hakibenita.com/django-rest-framework-slow"
+              target="_blank"
+              rel="noopener"
+              >Haki Benita: Why is Django REST Framework so slow?</a
+            >
+          </li>
+          <li>
+            <a
+              href="https://owasp.org/www-community/vulnerabilities/Information_exposure_through_query_strings_in_url"
+              target="_blank"
+              rel="noopener"
+              >OWASP: Information exposure through query strings in URL</a
+            >
+          </li>
+          <li>
+            <a
+              href="https://docs.djangoproject.com/en/stable/topics/cache/"
+              target="_blank"
+              rel="noopener"
+              >Django cache framework</a
+            >
+          </li>
+        </ul>
+
+        <hr />
+
+        <p>
+          <em
+            >Library versions and behaviors described are as of early 2026;
+            framework caching semantics and grid APIs change, so verify against
+            your own stack.</em
+          >
+        </p>
+      </div>
+    </article>
+
+    <!-- FOOTER -->
+    <div class="footer-wrap">
+      <div class="footer-inner">
+        <span class="footer-copy"
+          >&copy; 2026 Matt Wilson &middot; mattwilson.io</span
+        >
+        <nav class="footer-links" aria-label="Footer links">
+          <a
+            href="https://linkedin.com/in/mattwwilson"
+            target="_blank"
+            rel="noopener"
+            >LinkedIn</a
+          >
+          <span class="footer-sep">/</span>
+          <a
+            href="https://github.com/Mattwwilson34"
+            target="_blank"
+            rel="noopener"
+            >GitHub</a
+          >
+          <span class="footer-sep">/</span>
+          <a href="mailto:matt@mattwilson.io">matt@mattwilson.io</a>
+          <span class="footer-sep">/</span>
+          <span class="footer-location">Durham, NC</span>
+        </nav>
+      </div>
+    </div>
+
+    <script src="/main.js" defer></script>
+  </body>
+</html>

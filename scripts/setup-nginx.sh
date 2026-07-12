@@ -27,7 +27,13 @@ server {
     add_header X-Frame-Options "SAMEORIGIN" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-XSS-Protection "1; mode=block" always;
-    
+
+    # Always revalidate cached assets so new deploys are picked up immediately.
+    # Filenames aren't fingerprinted, so without this a repeat visitor can be
+    # served a stale styles.css (heuristic caching). ETag/Last-Modified keep
+    # revalidation cheap - unchanged files return a 304, not the full body.
+    add_header Cache-Control "no-cache" always;
+
     # Hide nginx version
     server_tokens off;
     

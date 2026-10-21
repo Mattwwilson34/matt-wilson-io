@@ -85,15 +85,17 @@
       <div class="article-meta">July 2026 &middot; ~12 min read</div>
 
       <div class="article-lead">
-        <strong>TL;DR:</strong> A routine dependency bump changed how our
-        framework hashed asset filenames, adding five characters to every font
-        URL. Multiplied across 31 local font files - which we'd registered
-        ourselves when moving fonts off a third-party CDN and in-house, then
-        never revisited - that pushed our HTTP response headers 63 bytes past
-        NGINX's default 4,096-byte buffer. Every full page load started
-        returning <code>502 Bad Gateway</code> the moment the change hit
-        production. Total user-facing impact was 47 minutes. This is the
-        postmortem.
+        <strong>TL;DR:</strong> A routine dependency bump lengthened the
+        content hashes in our framework's asset filenames, adding five
+        characters to every font URL. Multiplied across 30 local font files -
+        which we'd registered ourselves when moving fonts off a third-party
+        CDN and in-house, then never revisited - that pushed our HTTP response
+        headers 63 bytes past NGINX's default 4,096-byte buffer. Every full
+        load of an authenticated page started returning
+        <code>502 Bad Gateway</code> the moment the change hit production.
+        From first alert to restored service was 47 minutes; users were
+        exposed from the moment the deploy landed, a few minutes before that.
+        This is the postmortem.
       </div>
 
       <div class="article-body">
@@ -152,8 +154,10 @@
             >users could log in successfully, and then the very next page load
             would 502.</strong
           >
-          Not intermittently. Every full page load, for every user,
-          deterministically.
+          Not intermittently. Every full load of an authenticated page, for
+          every user, deterministically. (The login page itself - also a full
+          document load - kept working, and the reason why turned out to be
+          part of the story. Section 3 covers it.)
         </p>
         <p>
           The application is a data-heavy internal analytics platform built on
@@ -182,13 +186,16 @@
               <tr>
                 <td>Trigger</td>
                 <td>
-                  A patch/minor framework upgrade bundled in a routine
-                  dependency update
+                  A patch-level framework upgrade (Next.js 16.2.1 &rarr;
+                  16.2.2) bundled in a routine dependency update
                 </td>
               </tr>
               <tr>
                 <td>User-facing duration</td>
-                <td>~47 minutes</td>
+                <td>
+                  ~47 minutes from first alert to restored service (onset was
+                  the deploy itself, a few minutes before detection)
+                </td>
               </tr>
               <tr>
                 <td>Root cause</td>
@@ -200,7 +207,7 @@
               <tr>
                 <td>Underlying cause</td>
                 <td>
-                  31 font files registered for preload; only 9 were actually
+                  30 font files registered for preload; only 8 were actually
                   used
                 </td>
               </tr>
@@ -228,8 +235,11 @@
 
         <h2>2. Timeline</h2>
         <p>
-          Times are relative to the first alert (T+0) to keep this generic. The
-          whole incident, from first report to production restored, was under an
+          Times are relative to the first alert (T+0) to keep this generic.
+          Note that T+0 is <em>detection</em>, not onset - the deploy that
+          introduced the bug landed a few minutes earlier, so total user
+          exposure slightly exceeds the 47-minute figure below. The whole
+          incident, from first report to production restored, was under an
           hour.
         </p>
 
@@ -317,6 +327,16 @@
             </thead>
             <tbody>
               <tr>
+                <td>Load the login page (full document load)</td>
+                <td>&#9989; Works</td>
+                <td>
+                  Same 30 font preload entries as everywhere else - but
+                  unauthenticated routes skip our middleware, so no
+                  session-refresh <code>Set-Cookie</code> or request-ID
+                  headers. Just under the buffer.
+                </td>
+              </tr>
+              <tr>
                 <td>Submit login form</td>
                 <td>&#9989; Works</td>
                 <td>
@@ -328,8 +348,9 @@
                 <td>&#10060; 502</td>
                 <td>
                   Full SSR HTML render emits a
-                  <code>Link: rel=preload</code> header for
-                  <strong>every</strong> registered font.
+                  <code>Link: rel=preload</code> header entry for
+                  <strong>every</strong> registered font, plus the extra
+                  headers our middleware adds on authenticated routes.
                 </td>
               </tr>
               <tr>
@@ -360,6 +381,25 @@
           >
         </p>
         <p>
+          The first row deserves its own explanation, because in an early
+          draft of this post I hand-waved it. The login page is a full
+          document load too, and it carried the
+          <strong>same 30 preload entries</strong> as every other page - so
+          why didn't it 502? Because our middleware's matcher only covers
+          protected routes. On authenticated pages it refreshes the session
+          and re-issues the session cookie, so those responses carry a
+          <code>Set-Cookie</code> header with an encrypted session payload,
+          plus a request-ID header and a few others. That handful of extra
+          headers was worth a few hundred bytes - and with the preload block
+          eating 3,707 of the 4,096-byte buffer, only 389 bytes remained for
+          everything else. The login page's lean remainder fit; the
+          authenticated pages' ~452 bytes did not. The failure
+          boundary traced our authenticated/unauthenticated route split not
+          because the bug had anything to do with auth, but because that split
+          determined which responses got the extra headers. That's why it
+          masqueraded so convincingly as a session bug.
+        </p>
+        <p>
           There was even an accidental bypass that deepened the confusion at
           first: the post-login redirect used a client-side
           <code>router.push()</code>, so the redirect target loaded fine. It was
@@ -376,7 +416,12 @@
             the page will need, using HTTP
             <code>Link: &lt;url&gt;; rel=preload</code>
             header entries so the browser can start fetching them early. One
-            header entry per registered font face.
+            header entry per registered font face. (For dynamically rendered
+            documents - which, because our root layout reads the session
+            cookie, is every page in our app - Next.js hoists these hints into
+            the HTTP response headers rather than inline
+            <code>&lt;link&gt;</code> tags. That's what puts them in front of
+            the proxy's header buffer.)
           </p>
           <p>
             On a
@@ -400,12 +445,12 @@
           The outage was the collision of two things that were each fine on
           their own: <strong>too many preloaded fonts</strong>, and
           <strong
-            >a framework upgrade that made every asset URL slightly
+            >a framework upgrade that made every font URL slightly
             longer.</strong
           >
         </p>
 
-        <h3>4a. The latent problem: 31 fonts, 22 of them dead weight</h3>
+        <h3>4a. The latent problem: 30 fonts, 22 of them dead weight</h3>
         <p>
           Early in the project we bought a commercial admin template to skip
           weeks of boilerplate - login screen, nav shell, a themed component
@@ -416,7 +461,7 @@
           Here's the part I want to be precise about, because it's easy to pin
           on the template and that would be wrong:
           <strong
-            >the 31 font files were not something we inherited. We introduced
+            >the 30 font files were not something we inherited. We introduced
             them ourselves.</strong
           >
         </p>
@@ -439,18 +484,42 @@
           of font-swap layout shift.
         </p>
         <p>
-          The catch was in <em>how</em> I did the migration. At the time, the
-          local-font API didn't let me point at a family and pick up every
-          weight and style automatically - each face had to be declared
-          explicitly. So to preserve the exact set of weights, italics, and
-          bolds the CDN had been serving, I did the quick-and-dirty thing: I
-          opened up the two families, enumerated every weight and style in use,
-          downloaded each file, and registered them one by one. That is how two
+          The catch was in <em>how</em> I did the migration. My first attempt
+          was actually the right idea: I pointed the local-font API at the
+          family's <strong>variable font file</strong> - a single file that
+          carries the entire weight axis. But I registered it without
+          declaring its weight range, so the generated
+          <code>@font-face</code> described a single-weight family, and
+          headings and bolds came out as browser-synthesized approximations.
+          The correct fix was one line - declare the range,
+          <code>weight: '100 900'</code> - but I didn't know that, and I
+          misdiagnosed the API as not supporting variable fonts at all. So I
+          fell back to the quick-and-dirty thing: I enumerated every static
+          weight and style the CDN had been serving, downloaded each file,
+          registered them one by one, and left a comment in the config warning
+          future engineers away from variable fonts. That is how two
           <code>&lt;link&gt;</code> tags turned into
-          <strong>31 registered local font files</strong> - 18 faces of the
-          primary family (nine weights, normal and italic), 12 of a secondary
-          family we barely used, and a logo asset. It rendered correctly and
-          threw no errors or warnings we noticed at the time, so we moved on.
+          <strong>30 registered local font files</strong> - 18 faces of the
+          primary family (nine weights, normal and italic) and 12 of a
+          secondary family we barely used.
+        </p>
+        <p>
+          It rendered correctly, and I told myself the migration was clean. It
+          wasn't silent, though. From that day on, every page load logged a
+          browser console warning for each preloaded-but-unused face -
+          <em
+            >"The resource ... was preloaded using link preload but not used
+            within a few seconds"</em
+          >
+          - up to 22 of them per load. We never saw a single one. At some
+          point I had filtered warnings out of the DevTools console to quiet
+          an unrelated debugging session, and that filter
+          <strong>persists</strong> - across tabs, restarts, and projects -
+          until someone remembers to turn it back on. Nobody remembers,
+          because a muted filter doesn't announce itself. The channel pointing
+          directly at the future outage was silenced the entire time. A
+          console filter isn't a fix; it's a blindfold that stays on long
+          after you've forgotten you tied it.
         </p>
 
         <blockquote>
@@ -482,10 +551,10 @@
         <p>
           When you register a local font this way, the framework emits a preload
           <code>Link</code> header entry for it on every full page render. So
-          the real trade I'd made wasn't "two network calls for 31 tidy local
+          the real trade I'd made wasn't "two network calls for 30 tidy local
           files." It was "two network calls for
           <strong
-            >31 preload header entries stamped onto every server-rendered
+            >30 preload header entries stamped onto every server-rendered
             response.</strong
           >"
         </p>
@@ -493,7 +562,7 @@
           I'll own this one. I was a junior engineer at the time,
           single-handedly building out the frontend, and I didn't have the
           experience to recognize the code smell. My mental model was shallow -
-          <em>31 local imports, resolved server-side, fonts render, done</em> -
+          <em>30 local imports, resolved server-side, fonts render, done</em> -
           and I never took the step of understanding how the local-font API
           actually surfaced those files to the browser. The connection I missed
           is the entire bug: each of those registrations doesn't just load a
@@ -513,7 +582,7 @@
             </thead>
             <tbody>
               <tr>
-                <td><code>Link</code> header (31 preload entries)</td>
+                <td><code>Link</code> header (30 preload entries)</td>
                 <td>3,707 bytes</td>
               </tr>
               <tr>
@@ -551,35 +620,60 @@
         </p>
         <p>We weren't over the limit before. We were <em>just under</em> it.</p>
 
-        <h3>4c. The trigger: a hash-encoding change in a patch upgrade</h3>
+        <h3>4c. The trigger: longer asset hashes in a patch upgrade</h3>
         <p>
           The deploy that morning included a batch of routine dependency
           updates. Buried in it was a
-          <strong>minor-version framework bump</strong> whose changelog said
-          nothing dramatic. But that release included an upstream change to the
-          bundler (<a
+          <strong>patch-level framework bump</strong> (Next.js 16.2.1 &rarr;
+          16.2.2) whose changelog said nothing dramatic. But that release
+          included an upstream change to the bundler (<a
             href="https://github.com/vercel/next.js/pull/91137"
             target="_blank"
             rel="noopener"
             >vercel/next.js#91137</a
-          >): asset content hashes switched from hex to base40 encoding.
+          >), summarized as a switch of output-filename hashes from hex to
+          base40 encoding.
         </p>
         <p>
-          The net effect on filenames was concrete and measurable: the
-          content-hash segment in asset filenames grew from
-          <strong>8 characters to 13 characters.</strong>
+          I got the mechanism of this wrong in my first draft of this post,
+          and it's worth spelling out because the changelog's framing invites
+          the mistake:
+          <strong>an encoding change cannot make a hash longer.</strong>
+          Base40 packs more information into each character than hex does
+          (log<sub>2</sub> 40 &asymp; 5.32 bits per character, versus exactly
+          4 for hex), so re-encoding the same hash in base40 always produces a
+          <em>shorter</em> string. What actually grew was the
+          <strong>entropy</strong>: the release standardized filename hashes
+          at roughly 69 bits, where asset filenames had previously carried
+          only a 32-bit (8 hex character) hash.
         </p>
+        <pre><code>bits per character:
+  hex (base16):   log2(16) = 4.00
+  base40:         log2(40) ≈ 5.32   (denser, so SHORTER for the same hash)
+
+asset filenames (fonts, images):
+  before:   8 hex chars    × 4.00 = 32 bits
+  after:   13 base40 chars × 5.32 ≈ 69 bits   ← entropy grew: +5 chars
+
+JS/CSS chunk filenames:
+  before:  16 hex chars    × 4.00 = 64 bits
+  after:   13 base40 chars × 5.32 ≈ 69 bits   ← same change: 3 chars SHORTER</code></pre>
         <p>
-          Every hashed asset filename got 5 characters longer. Fonts are hashed
-          assets. Each of our 31 font URLs grew by 5 characters:
+          Two things follow from that table. First, the encoding switch
+          actually <em>softened</em> the blow - ~69 bits rendered in hex would
+          have been an 18-character hash, +10 characters per URL instead of
+          +5. Second, the change didn't uniformly lengthen filenames: chunk
+          filenames got <em>shorter</em>. It just happened that fonts sit in
+          the asset category, the one whose hashes grew.
         </p>
-        <pre><code>31 fonts × 5 characters ≈ 155 bytes
-4,159 - 155 = 4,004 bytes   (before the upgrade: under the 4,096 limit)
+        <p>Each of our 30 font URLs grew by 5 characters:</p>
+        <pre><code>30 fonts × 5 characters = 150 bytes
+4,159 - 150 = 4,009 bytes   (before the upgrade: 87 bytes under the 4,096 limit)
 4,159 bytes                 (after the upgrade: 63 bytes over, permanently)</code></pre>
         <p>
-          That's the whole bug. A patch-level upgrade that touched
-          <em>filename encoding</em> silently pushed a header block that had
-          been living 90-odd bytes under a buffer limit to 63 bytes over it. No
+          That's the whole bug. A patch-level upgrade that strengthened hash
+          collision resistance silently pushed a header block that had been
+          living 87 bytes under a buffer limit to 63 bytes over it. No
           application code changed. No font changed. Just the length of some
           strings in a header.
         </p>
@@ -588,19 +682,19 @@
         <pre><code>Template shipped 2 CDN font links
         │
         ▼
-We migrated fonts in-house         →  registered 31 local faces = 31 preload Link header entries per full render
+We migrated fonts in-house          →  registered 30 local faces = 30 preload Link header entries per full render
         │
         ▼
-Header block sits at ~4,004 bytes   →  quietly under NGINX's 4,096-byte default buffer
+Header block sits at ~4,009 bytes   →  quietly under NGINX's 4,096-byte default buffer
         │
         ▼
-Framework minor upgrade             →  asset hashes grow 8 → 13 chars (+5 per URL)
+Framework patch upgrade             →  asset hash entropy 32 → ~69 bits (8 → 13 chars, +5 per URL)
         │
         ▼
-+155 bytes                          →  header block hits 4,159 bytes (63 over)
++150 bytes                          →  header block hits 4,159 bytes (63 over)
         │
         ▼
-NGINX: "upstream sent too big header"  →  502 on every full page load</code></pre>
+NGINX: "upstream sent too big header"  →  502 on every authenticated full page load</code></pre>
 
         <hr />
 
@@ -643,7 +737,7 @@ NGINX: "upstream sent too big header"  →  502 on every full page load</code></
           <code>upstream sent too big header</code> line reframed the entire
           problem. This was never an application bug. It was a
           response-header-size bug. From there, connecting "header too big" to
-          "we emit a preload header per font" to "we register 31 fonts" took one
+          "we emit a preload header per font" to "we register 30 fonts" took one
           grep of the font config.
         </p>
         <p>
@@ -666,7 +760,7 @@ NGINX: "upstream sent too big header"  →  502 on every full page load</code></
           never actually used in rendering - they were registered, preloaded,
           and ignored.
         </p>
-        <p>We reduced font registrations from <strong>31 to 9</strong>:</p>
+        <p>We reduced font registrations from <strong>30 to 8</strong>:</p>
         <ul>
           <li>
             Kept the primary family at the weights the app genuinely uses.
@@ -677,7 +771,8 @@ NGINX: "upstream sent too big header"  →  502 on every full page load</code></
           <li>Dropped every italic except the single one in real use.</li>
           <li>
             Dropped the entire secondary family except one weight, kept only
-            because a theme token still referenced it.
+            because a theme token still referenced it. (That last face gets
+            its own reckoning in the final remediation below.)
           </li>
         </ul>
         <p>The result:</p>
@@ -695,9 +790,9 @@ NGINX: "upstream sent too big header"  →  502 on every full page load</code></
             <tbody>
               <tr>
                 <td>Registered fonts</td>
-                <td>31</td>
-                <td>9</td>
-                <td>-71%</td>
+                <td>30</td>
+                <td>8</td>
+                <td>-73%</td>
               </tr>
               <tr>
                 <td>Response header block</td>
@@ -721,37 +816,128 @@ NGINX: "upstream sent too big header"  →  502 on every full page load</code></
           sizes, without flirting with the limit again.
         </p>
 
-        <h3>The fork in the road: fix the config, or fix the cause?</h3>
-        <p>There's a second, tempting fix: bump NGINX's buffer.</p>
-        <pre><code># The defensive one-liner
-proxy_buffer_size 8k;</code></pre>
+        <h3>The fork in the road: four ways out</h3>
         <p>
-          We documented this as a defensive option and deliberately
-          <strong>did not rely on it as the fix.</strong> Here's the reasoning,
-          because it's the most useful decision in the whole incident:
+          In the first draft of this post I framed the decision as binary:
+          remove the fonts, or bump the NGINX buffer. Writing it up - and
+          having it reviewed - taught me the framework had more to offer than
+          I understood, even a year and a half after the migration. The honest
+          list has four options:
         </p>
-        <ul>
+        <ol>
           <li>
-            Raising <code>proxy_buffer_size</code> to <code>8k</code> would have
-            stopped the 502 instantly. But it would have left 22 unused fonts
-            preloading on every page, still bloating headers, still competing
-            for browser fetch priority, still growing with every future upgrade.
-            We'd have paid for the buffer with a slower page and a hidden
-            liability that would resurface at <code>8k</code> someday.
+            <strong>Remove the unused registrations.</strong> This is what we
+            did, and under incident follow-up pressure it was the right call:
+            22 of the 30 faces were pure dead weight, so deleting them fixed
+            the header bloat, the wasted high-priority fetches, and the
+            console warnings all at once, with zero component changes.
           </li>
           <li>
-            Removing the dead fonts fixed the <em>actual</em> problem - the
-            header block was oversized because it was advertising resources
-            nobody used. Once that was gone, the buffer default was fine.
+            <strong>Stop preloading fonts you must keep registered.</strong>
+            <code>next/font</code> accepts <code>preload: false</code> per
+            font - the face stays registered and usable, but emits no preload
+            hint and therefore no header entry. I didn't know this option
+            existed at the time; it's exactly the knob the incident was
+            missing. It looked like the right tool for the one face we kept
+            only because a theme token referenced it - but auditing the token
+            showed nothing consumed it either, so the right answer was
+            deletion, not de-prioritization. The best
+            <code>preload: false</code> is the font you delete.
           </li>
-        </ul>
+          <li>
+            <strong>Variable fonts - the structural fix.</strong> One variable
+            font file per family and style carries the entire weight axis, so
+            the whole 18-face static matrix collapses to two files (roman and
+            italic) registered with a weight range
+            (<code>weight: '100 900'</code>) - two preload entries, no matter
+            how many weights design uses. The embarrassing detail: our primary
+            family ships official variable files, and they had been sitting
+            in our repo the entire time, one directory above the
+            <code>static/</code> folder we registered 18 files from. My
+            original migration even used one - then I misread a missing
+            weight-range declaration as "variable fonts don't work" and
+            enumerated the statics instead (section 4a). This option makes the
+            entire class of bug structurally impossible instead of merely
+            unlikely, and it's where the config ends up below.
+          </li>
+          <li>
+            <strong>Raise the NGINX buffer - the stopgap.</strong>
+            <pre><code># The defensive one-liner
+proxy_buffer_size 8k;</code></pre>
+            Raising <code>proxy_buffer_size</code> to <code>8k</code> would
+            have stopped the 502 instantly. But on its own it would have left
+            22 unused fonts preloading on every page, still bloating headers,
+            still competing for browser fetch priority, still growing with
+            every future upgrade. We'd have paid for the buffer with a slower
+            page and a hidden liability that would resurface at
+            <code>8k</code> someday.
+          </li>
+        </ol>
         <p>
-          The config change treats the symptom. The font change treats the
-          disease. We treated the disease, and noted the buffer bump as a
-          belt-and-suspenders option for anyone who wants defense in depth. (If
-          you run Next.js behind NGINX and can't audit your fonts today, raising
+          The buffer change treats the symptom; options 1-3 treat the disease
+          at increasing depth. Option 1 was the incident fix - the safe,
+          scoped change to make under follow-up pressure. Options 2 and 3
+          pointed at the config's true end state, which is where this story
+          finishes. Option 4 we documented as a belt-and-suspenders setting
+          for anyone who wants defense in depth. (If you run Next.js behind
+          NGINX and can't audit your fonts today, raising
           <code>proxy_buffer_size</code> is a perfectly good stopgap - just
           don't mistake it for a fix.)
+        </p>
+
+        <h3>The final remediation: a senior fix for a junior mistake</h3>
+        <p>
+          The incident fix stopped at 8 faces because that was the right
+          scope for incident follow-up. But it still carried the original
+          junior mistake inside it: a static-face matrix standing in for a
+          variable font, and a config comment warning future engineers away
+          from the correct approach. The end state of the config is this:
+        </p>
+        <pre><code>export const PUBLIC_SANS = localFont({
+  src: [
+    {
+      path: './fonts/Public_Sans/PublicSans-VariableFont_wght.woff2',
+      weight: '100 900',
+      style: 'normal',
+    },
+    {
+      path: './fonts/Public_Sans/PublicSans-Italic-VariableFont_wght.woff2',
+      weight: '100 900',
+      style: 'italic',
+    },
+  ],
+  display: 'swap',
+  fallback: ['Helvetica', 'Arial', 'sans-serif'],
+});</code></pre>
+        <p>
+          Two registrations, two preload entries. The secondary family is
+          gone entirely - the theme token that justified keeping one weight
+          turned out to have no consumers, so the token, the registration,
+          and the font files left the codebase together. The primary family
+          is back on the variable files my original migration started with,
+          plus the one line 2024-me was missing:
+          <code>weight: '100 900'</code>. The misleading comment came out
+          too, so the config no longer teaches the next engineer my mistake.
+          (One refinement on top: the upstream project ships its variable
+          fonts as TTF only, so we converted them to
+          <a
+            href="https://www.w3.org/TR/WOFF2/"
+            target="_blank"
+            rel="noopener"
+            >WOFF2</a
+          >
+          with fontTools - the same font tables in a Brotli-compressed
+          container - cutting each file by roughly 57%.)
+        </p>
+        <p>
+          That single declaration is the entire distance between the junior
+          version of this migration and the senior one. The junior version
+          worked around a symptom it didn't understand and grew the config to
+          30 files. The senior version is smaller than the thing it replaces:
+          any weight design ever asks for is already in the file, and there
+          is no static matrix left for a future framework upgrade to multiply
+          against. The junior fix removed the instance of the bug; the senior
+          fix removed the class.
         </p>
 
         <hr />
@@ -813,17 +999,25 @@ proxy_buffer_size 8k;</code></pre>
             <strong>Unused dependencies accumulate risk silently.</strong> Those
             22 dead fonts sat in the config for well over a year, harmless,
             until an unrelated upgrade turned them into an outage. Dead code
-            isn't neutral. It's a loaded liability waiting for a trigger.
+            isn't neutral. It's a loaded liability waiting for a trigger. And
+            in our case it wasn't even silent - the browser logged a
+            preload-unused warning for every one of them on every page load.
+            We never saw them, because the DevTools console had warnings
+            filtered off, and that setting quietly persists forever. Never
+            leave the warning channel muted: a silenced warning is
+            indistinguishable from a healthy system.
           </li>
           <li>
             <strong
               >Patch and minor version bumps can carry outsized side
               effects.</strong
             >
-            The changelog entry was about hash <em>encoding</em>. The impact was
-            a production outage. "It's just a minor bump" is exactly the
-            assumption that lets a five-character string change take down a
-            login flow.
+            The changelog framed the change as a hash-encoding cleanup; the
+            payload that mattered was more entropy in every asset filename.
+            "It's just a patch bump" is exactly the assumption that lets a
+            five-character string change take down a login flow - and reading
+            the changelog isn't enough if you accept its framing instead of
+            asking what the change does to <em>your</em> outputs.
           </li>
           <li>
             <strong
@@ -923,7 +1117,16 @@ proxy_buffer_size 8k;</code></pre>
               rel="noopener"
               >The upstream change that triggered it (vercel/next.js#91137)</a
             >
-            - hex to base40 asset hashes
+            - hash entropy standardized at ~69 bits, encoded in base40
+          </li>
+          <li>
+            <a
+              href="https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_fonts/Variable_fonts_guide"
+              target="_blank"
+              rel="noopener"
+              >MDN: Variable fonts guide</a
+            >
+            - the structural fix we ended on
           </li>
         </ul>
 

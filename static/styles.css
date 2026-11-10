@@ -344,7 +344,6 @@ img { display: block; max-width: 100%; }
   width: 104px;
   color: oklch(72% 0.11 250);
 }
-.yk-accent { color: var(--accent); }
 .yv { color: var(--text-1); }
 .tooling-grid {
   display: grid;

@@ -161,132 +161,64 @@
     <!-- TOOLING -->
     <div class="tooling-wrap" id="tooling">
       <section class="section">
-        <div class="eyebrow fi">Craft</div>
-        <h2 class="section-h fi">How I <strong>actually work</strong></h2>
+        <div class="eyebrow fi">Tooling</div>
+        <h2 class="section-h fi">What I <strong>build with</strong></h2>
         <div class="tooling-grid">
           <!-- IDE WINDOW -->
           <div class="ide-window fi">
             <div class="ide-bar">
-              <span class="ide-filename">init.lua</span>
+              <span class="ide-dot" aria-hidden="true"></span>
+              <span class="ide-dot" aria-hidden="true"></span>
+              <span class="ide-dot" aria-hidden="true"></span>
+              <span class="ide-filename">tooling.yaml</span>
             </div>
             <div class="ide-body">
-              <span class="ln c">-- dotfiles config</span>
-              <span class="ln">&nbsp;</span>
-              <span class="ln"
-                ><span class="v">return</span> <span class="p">{</span></span
-              >
-              <span class="ln in c">-- daily drivers</span>
-              <span class="ln in"
-                ><span class="k">editor</span> <span class="p">= </span
-                ><span class="s">"neovim"</span><span class="p">,</span></span
-              >
-              <span class="ln in"
-                ><span class="k">shell</span> <span class="p">= </span
-                ><span class="s">"zsh + tmux"</span
-                ><span class="p">,</span></span
-              >
-              <span class="ln in"
-                ><span class="k">terminal</span> <span class="p">= </span
-                ><span class="s">"ghostty"</span><span class="p">,</span></span
-              >
-              <span class="ln">&nbsp;</span>
-              <span class="ln in c">-- languages</span>
-              <span class="ln in"
-                ><span class="k">primary</span> <span class="p">= { </span
-                ><span class="s">"TypeScript"</span><span class="p">, </span
-                ><span class="s">"Python"</span> <span class="p">},</span></span
-              >
-              <span class="ln in"
-                ><span class="k">learning</span> <span class="p">= { </span
-                ><span class="s">"Go"</span><span class="p">, </span
-                ><span class="s">"Lua"</span> <span class="p">},</span></span
-              >
-              <span class="ln">&nbsp;</span>
-              <span class="ln in c">-- stack</span>
-              <span class="ln in"
-                ><span class="k">frontend</span> <span class="p">= </span
-                ><span class="s">"Next.js + React"</span
-                ><span class="p">,</span></span
-              >
-              <span class="ln in"
-                ><span class="k">backend</span> <span class="p">= </span
-                ><span class="s">"Django + DRF"</span
-                ><span class="p">,</span></span
-              >
-              <span class="ln in"
-                ><span class="k">db</span> <span class="p">= </span
-                ><span class="s">"PostgreSQL"</span
-                ><span class="p">,</span></span
-              >
-              <span class="ln in"
-                ><span class="k">infra</span> <span class="p">= </span
-                ><span class="s">"AWS (Lambda, RDS, EC2)"</span
-                ><span class="p">,</span></span
-              >
-              <span class="ln">&nbsp;</span>
-              <span class="ln in c">-- wip</span>
-              <span class="ln in"
-                ><span class="k">wip</span> <span class="p">= {</span></span
-              >
-              <span class="ln in2"
-                ><span class="s">"HTTP Job System in Go"</span
-                ><span class="p">,</span></span
-              >
-              <span class="ln in2"
-                ><span class="s">"Arch Linux Ricing"</span
-                ><span class="p">,</span></span
-              >
-              <span class="ln in"><span class="p">},</span></span>
-              <span class="ln p">}</span>
+              <span class="ln"><span class="lnum" aria-hidden="true">1</span><span class="c"># workbench</span></span>
+              <span class="ln"><span class="lnum" aria-hidden="true">2</span><span class="yk yk-accent">ai_agents:</span><span class="yv">Claude Code</span></span>
+              <span class="ln"><span class="lnum" aria-hidden="true">3</span><span class="yk">editor:</span><span class="yv">Neovim</span></span>
+              <span class="ln"><span class="lnum" aria-hidden="true">4</span><span class="yk">terminal:</span><span class="yv">Ghostty, tmux, zsh</span></span>
+              <span class="ln"><span class="lnum" aria-hidden="true">5</span><span class="yk">os:</span><span class="yv">Arch Linux (Omarchy)</span></span>
+              <span class="ln"><span class="lnum" aria-hidden="true">6</span><span class="yk">learning:</span><span class="yv">Go</span></span>
+              <span class="ln"><span class="lnum" aria-hidden="true">7</span>&nbsp;</span>
+              <span class="ln"><span class="lnum" aria-hidden="true">8</span><span class="c"># stack</span></span>
+              <span class="ln"><span class="lnum" aria-hidden="true">9</span><span class="yk">languages:</span><span class="yv">TypeScript, Python, SQL, Go</span></span>
+              <span class="ln"><span class="lnum" aria-hidden="true">10</span><span class="yk">frontend:</span><span class="yv">Next.js, React, Material UI</span></span>
+              <span class="ln"><span class="lnum" aria-hidden="true">11</span><span class="yk">backend:</span><span class="yv">Django, Django REST Framework</span></span>
+              <span class="ln"><span class="lnum" aria-hidden="true">12</span><span class="yk">data:</span><span class="yv">PostgreSQL</span></span>
+              <span class="ln"><span class="lnum" aria-hidden="true">13</span><span class="yk">infra:</span><span class="yv">AWS (Lambda, RDS, EC2, Bedrock)</span></span>
             </div>
           </div>
 
-          <!-- ASIDE: FRISBEE -->
+          <!-- ASIDE: SKILLS + READING -->
           <div class="tooling-aside fi fi-d2">
             <div class="aside-block">
-              <h3>Ultimate Frisbee</h3>
-              <p class="mb-12">
-                18 years. Professional circuit 2014–2018. The same obsessive
-                attention to systems goes into tournament prep.
-              </p>
-              <div class="frisbee-rows">
-                <div class="frisbee-row">
-                  <span class="f-year">2026</span>
-                  <span class="f-result"
-                    >Competing at <strong>Masters Worlds</strong></span
-                  >
-                </div>
-                <div class="frisbee-row">
-                  <span class="f-year">2025</span>
-                  <span class="f-result"
-                    ><strong>Gold</strong> &mdash; Masters Nationals</span
-                  >
-                </div>
-                <div class="frisbee-row">
-                  <span class="f-year">2024</span>
-                  <span class="f-result"
-                    ><strong>Silver</strong> &mdash; World Games</span
-                  >
-                </div>
-                <div class="frisbee-row">
-                  <span class="f-year">2024</span>
-                  <span class="f-result"
-                    ><strong>Silver</strong> &mdash; Masters Nationals</span
-                  >
-                </div>
-                <div class="frisbee-row">
-                  <span class="f-year">2014–18</span>
-                  <span class="f-result">Professional club circuit</span>
-                </div>
-              </div>
+              <h3>Developing skills in</h3>
+              <ul class="item-list">
+                  <li class="item">
+                    <span class="item-text"><span class="item-title">Software architecture</span><span class="item-sub">Studying the fundamentals and applying them to the systems I build</span></span>
+                  </li>
+                  <li class="item">
+                    <span class="item-text"><span class="item-title">Go</span><span class="item-sub">Boot.dev structured learning and personal projects</span></span>
+                  </li>
+                  <li class="item">
+                    <span class="item-text"><span class="item-title">AI-assisted development</span><span class="item-sub">AWS AI-DLC and personal harness engineering experiments</span></span>
+                  </li>
+              </ul>
             </div>
             <div class="aside-block">
-              <h3>Currently learning</h3>
-              <p>
-                Building an HTTP job queue system in Go using only the standard
-                library — focused on concurrency primitives and lower-level
-                systems concepts. Planning an Arch Linux build next.
-              </p>
+              <h3>Engineering-focused reading</h3>
+              <ul class="item-list">
+                  <li class="item">
+                    <span class="item-text"><span class="item-title">Fundamentals of Software Architecture</span><span class="item-sub">Mark Richards &amp; Neal Ford</span></span>
+                  </li>
+                  <li class="item">
+                    <span class="item-text"><span class="item-title">Designing Data-Intensive Applications</span><span class="item-sub">Martin Kleppmann</span></span>
+                  </li>
+                  <li class="item item-done">
+                    <span class="item-text"><span class="item-title">A Philosophy of Software Design</span><span class="item-sub">John Ousterhout</span></span>
+                    <svg class="item-check" viewBox="0 0 16 16" fill="none" role="img" aria-label="Finished"><path d="M3 8.5l3.2 3L13 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                  </li>
+              </ul>
             </div>
           </div>
         </div>

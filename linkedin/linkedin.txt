@@ -1,0 +1,57 @@
+LINKEDIN PROFILE COPY
+Copy each block as-is. LinkedIn does not render Markdown, so the bullets
+below are plain "•" characters.
+
+
+HEADLINE
+--------
+Full-Stack Software Engineer | TypeScript, React, Python, Django | Doctor of Physical Therapy
+
+
+EXPERIENCE: TITLE
+-----------------
+Senior Software Engineer
+
+
+EXPERIENCE: DESCRIPTION
+-----------------------
+Full-stack engineer on a care orchestration platform for value-based care, working from Django models to React data grids and directly with customers, clinicians and executives. I own the frontend codebase and review changes daily across the backend.
+
+• Platform: Proposed and built the standalone Next.js frontend that replaced a legacy monolith UI, with API routes as a backend-for-frontend over a Django REST API.
+
+• Performance: Built progressive loading for data grids holding 100,000+ records in the browser. Cold load went from 2–3 minutes to under 15 seconds.
+
+• Backend: Reworked the licensing models into a flat config and moved every customer and user onto new roles. Rebuilt the Python pipeline that de-identifies records to the HIPAA Safe Harbor standard for demo environments.
+
+• Reliability: Traced a 47-minute production outage to an NGINX response-header overflow and wrote the post-mortem. Cut CI from 10 minutes to 3 across 1,300+ tests.
+
+• Security: Session handling across Next.js and Django, CSRF protection and enterprise SAML SSO.
+
+• AI-assisted engineering: Asked to vet coding-agent tooling and bring the team up to speed. Moved the team from chat assistants to agent-driven development built on small, reviewable changes.
+
+• Product: Lead the engineering side of the weekly product meeting and ran the spec process for decision-support modules between clinicians and ML engineers.
+
+
+FEATURED: WEBSITE
+-----------------
+Link:        https://mattwilson.io/
+Title:       mattwilson.io
+Description: Selected work, technical deep dives, and how I build software.
+Thumbnail:   featured-website.png
+
+
+FEATURED: RESUME
+----------------
+Link:        https://mattwilson.io/resume.pdf
+Title:       Resume (PDF)
+Description: Full-stack software engineer. TypeScript, React, Python, Django, AWS.
+Thumbnail:   featured-resume.png
+
+
+REFRESHING THE LINK PREVIEWS
+----------------------------
+1. Wait for the site deploy to finish.
+2. Paste https://mattwilson.io/ into LinkedIn's Post Inspector
+   (linkedin.com/post-inspector) to clear the cached preview.
+3. In Featured, delete both links and add them again, uploading the
+   thumbnail named above for each.

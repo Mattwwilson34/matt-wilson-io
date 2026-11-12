@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Matt Wilson — Resume</title>
+    <!-- Source for static/resume.pdf. Rebuild with resume/build.sh. -->
+    <style>
+      @page { size: Letter; margin: 0.42in 0.55in; }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        font-size: 9.2pt;
+        line-height: 1.33;
+        color: #16181d;
+      }
+      a { color: inherit; text-decoration: none; }
+      h1 { font-family: Georgia, 'Times New Roman', serif; font-size: 21pt; font-weight: 400; letter-spacing: -0.01em; }
+      .tag { font-size: 10.5pt; color: #1b5a43; font-weight: 600; margin-top: 1pt; }
+      .contact { margin-top: 4pt; font-size: 9pt; color: #4b4f58; }
+      .summary { margin-top: 7pt; }
+      h2 {
+        margin-top: 8.5pt;
+        padding-bottom: 2pt;
+        border-bottom: 0.75pt solid #16181d;
+        font-size: 8.3pt;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+      .row { display: flex; justify-content: space-between; align-items: baseline; margin-top: 5pt; }
+      .row b { font-size: 10.3pt; }
+      .row span { color: #4b4f58; font-size: 9pt; white-space: nowrap; }
+      .note { color: #4b4f58; font-size: 9pt; }
+      ul { margin-top: 3pt; padding-left: 12pt; }
+      li { margin-top: 2pt; }
+      li b { font-weight: 600; }
+      dl { margin-top: 5pt; display: grid; grid-template-columns: 72pt 1fr; row-gap: 2pt; }
+      dt { font-weight: 600; }
+      p.plain { margin-top: 3pt; }
+    </style>
+  </head>
+  <body>
+    <h1>Matt Wilson</h1>
+    <p class="tag">Full-Stack Software Engineer</p>
+    <p class="contact">
+      Durham, NC &middot; (267) 566-5793 &middot; matt@mattwilson.io &middot;
+      mattwilson.io &middot; linkedin.com/in/mattwwilson &middot;
+      github.com/Mattwwilson34
+    </p>
+
+    <p class="summary">
+      Full-stack engineer with three years building a healthcare
+      platform from Django models to React data grids, working directly with
+      customers, clinicians and executives. Owner of the
+      frontend codebase and daily reviewer across the backend. Licensed Doctor of Physical Therapy.
+    </p>
+
+    <h2>Skills</h2>
+    <dl>
+      <dt>Languages</dt>
+      <dd>TypeScript, JavaScript, Python, Go</dd>
+      <dt>Frontend</dt>
+      <dd>React, Next.js, MUI X Data Grid, TanStack Query, Zustand, Vitest, React Testing Library</dd>
+      <dt>Backend</dt>
+      <dd>Django, Django REST Framework, PostgreSQL, Celery</dd>
+      <dt>Infrastructure</dt>
+      <dd>AWS (EC2, Lambda, RDS, CloudWatch, Bedrock), NGINX, GitHub Actions</dd>
+      <dt>AI tooling</dt>
+      <dd>Claude Code, AWS AI-DLC, agent instruction files and skills, sandboxing</dd>
+    </dl>
+
+    <h2>Experience</h2>
+    <div class="row">
+      <b>Radial &mdash; Senior Software Engineer</b>
+      <span>Jun 2023 &ndash; Present &middot; Remote</span>
+    </div>
+    <p class="note">
+      Care orchestration platform for value-based care. Hired as Clinical &amp; Software Engineer;
+      promoted in 2024 and again to senior in 2026.
+    </p>
+    <ul>
+      <li>
+        <b>Platform design.</b> Proposed and built a standalone Next.js
+        frontend to replace a legacy monolith UI, with API routes as a
+        backend-for-frontend over a customer-facing Django REST API. Customers
+        have signed or renewed six contracts on the platform since its April
+        2025 launch, the largest worth millions.
+      </li>
+      <li>
+        <b>Performance.</b> Built progressive loading for data grids holding
+        100,000+ records in the browser: first 100 rows at once, then
+        5,000-record batches into a TanStack Query cache. With backend cached
+        endpoints, cut cold load from 2&ndash;3 minutes to under 15 seconds.
+      </li>
+      <li>
+        <b>Backend.</b> Reworked the licensing models from nested product
+        sections into a flat config and moved every customer and user onto
+        the new roles. Rebuilt the Python
+        de-identification pipeline that scrubs PHI to the Safe Harbor standard
+        and provisions refreshable demo environments.
+      </li>
+      <li>
+        <b>AI-assisted engineering.</b> Asked by the CTO to vet coding-agent
+        tooling, sandboxing and permissions and bring the team up to speed.
+        Moved the team from chat-based assistants to agent-driven development,
+        gave lunch-and-learns on git worktrees, instruction files and
+        security, and built a review workflow that stops agents after each
+        commit-sized change.
+      </li>
+      <li>
+        <b>Code review.</b> Review pull requests daily across the backend,
+        frontend, deploy and tooling repositories; final sign-off on the
+        frontend.
+      </li>
+      <li>
+        <b>Auth and state.</b> Built session handling across Next.js and
+        Django with CSRF protection, background token refresh and enterprise
+        SAML SSO. Replaced scattered grid hooks with one state machine for
+        filters, sorting and saved views.
+      </li>
+      <li>
+        <b>Reliability.</b> Diagnosed a 47-minute P1 outage to an NGINX
+        response-header buffer overflow caused by font preload headers, fixed
+        it and wrote the post-mortem. Cut CI from 10 minutes to 3 across
+        1,300+ tests. Migrated Next.js 14 to 16, Yarn PnP to pnpm and Jest to
+        Vitest.
+      </li>
+      <li>
+        <b>Product and customers.</b> Lead the engineering side of the weekly
+        product meeting, onboard new customers, and ran the spec process for decision-support modules between clinicians
+        and ML engineers.
+      </li>
+    </ul>
+
+    <div class="row">
+      <b>Pivot Physical Therapy &mdash; Physical Therapist</b>
+      <span>Oct 2021 &ndash; Oct 2022 &middot; Wake Forest, NC</span>
+    </div>
+    <p class="plain">Outpatient orthopedic care.</p>
+
+    <div class="row">
+      <b>Self-directed software study</b>
+      <span>2020 &ndash; Jun 2023</span>
+    </div>
+    <p class="plain">
+      20&ndash;30 hours a week from 2020, alongside the doctorate and clinical
+      work, then full time from Oct 2022. The Odin Project, my own projects, and regular
+      mentorship, coding challenges and mock interviews from a senior engineer
+      who leads teams.
+    </p>
+
+    <h2>Education and license</h2>
+    <div class="row">
+      <b>Duke University &mdash; Doctor of Physical Therapy</b>
+      <span>Aug 2018 &ndash; May 2021</span>
+    </div>
+    <p class="plain">Licensed physical therapist, license active.</p>
+
+    <h2>Writing</h2>
+    <p class="plain">
+      Technical deep dives at mattwilson.io: &ldquo;63 Bytes Over the Line: How
+      Unused Fonts Took Down Production After a Patch Upgrade&rdquo; and
+      &ldquo;From 3 Minutes to 15 Seconds: Loading 100,000 Rows Into the
+      Browser on Purpose.&rdquo;
+    </p>
+  </body>
+</html>

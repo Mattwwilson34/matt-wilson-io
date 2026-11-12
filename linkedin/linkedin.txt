@@ -15,7 +15,7 @@ Senior Software Engineer
 
 EXPERIENCE: DESCRIPTION
 -----------------------
-Full-stack engineer on a care orchestration platform for value-based care, working from Django models to React data grids and directly with customers, clinicians and executives. I own the frontend codebase and review changes daily across the backend.
+Full-stack engineer on a care orchestration platform for value-based care, working from the database to the browser and directly with customers, clinicians and executives. I build across the Django backend and the Next.js frontend, and review changes daily in every repository.
 
 • Platform: Proposed and built the standalone Next.js frontend that replaced a legacy monolith UI, with API routes as a backend-for-frontend over a Django REST API.
 

@@ -8,6 +8,30 @@ HEADLINE
 Full-Stack Software Engineer | TypeScript, React, Python, Django | Doctor of Physical Therapy
 
 
+ABOUT
+-----
+I'm a full-stack software engineer. For three years I have built a healthcare platform from the database to the browser: Django models and REST APIs on one side, Next.js and React data grids holding 100,000+ records on the other.
+
+I came to software from the clinic. I'm a licensed Doctor of Physical Therapy (Duke), and that training shapes how I work: learn the domain, listen to the people doing the job, and explain technical trade-offs in their terms. I work with every part of the company, from executives to the clinical and operations teams.
+
+What I've built
+• A standalone Next.js frontend that replaced a legacy monolith UI
+• Progressive loading that cut a 100,000-row cold load from 2–3 minutes to under 15 seconds
+• Authentication across Next.js and Django, including enterprise SAML SSO
+• A licensing rework and a HIPAA Safe Harbor de-identification pipeline on the backend
+• A CI pipeline cut from 10 minutes to 3 across 1,300+ tests
+
+How I use AI
+I build with coding agents every day and helped move my team onto them. I treat them as a tool: small changes, every line reviewed, and a person accountable for the result.
+
+Stack
+TypeScript, React, Next.js · Python, Django, PostgreSQL · AWS
+
+Outside work, I have played elite ultimate frisbee for eighteen years, with medals at national and world championships.
+
+I'm always glad to talk with engineers working on hard product problems or open source: matt@mattwilson.io
+
+
 EXPERIENCE: TITLE
 -----------------
 Senior Software Engineer

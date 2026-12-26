@@ -578,6 +578,23 @@ ul, ol { list-style: none; }
 .teaching { padding-top: 56px; padding-bottom: 112px; }
 .loop-3 { grid-template-columns: repeat(3, 1fr); }
 .loop-3 .loop-name { margin-top: 0; }
+.teaching-lead { margin-top: 22px; }
+.talk-list { counter-reset: talk; border-top: 1px solid var(--rule); }
+.talk-list li {
+  counter-increment: talk;
+  display: flex;
+  gap: 16px;
+  align-items: baseline;
+  font-weight: 600;
+  color: var(--ink);
+}
+.talk-list li::before {
+  content: counter(talk);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
 .talks { counter-reset: talk; margin-top: -28px; }
 .talk {
   counter-increment: talk;

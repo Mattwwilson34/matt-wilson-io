@@ -191,6 +191,32 @@
         </ol>
 
         <article class="case">
+          <p class="case-kind">AI product</p>
+          <div class="case-body">
+            <h3 class="case-title">
+              From 700,000 spreadsheet cells to an agent you&nbsp;can&nbsp;ask
+            </h3>
+            <p>
+              Every year Medicare publishes how each of its accountable care
+              organizations performed. Executives and analytics teams had to
+              parse it by hand: nine files since 2018, up to 200 columns each,
+              with columns that change from year to year. I built a product
+              that has it ready to compare, then redesigned it into a full
+              analytics tool with trends, rankings and peer groups. Most
+              recently I led the work to add an AI agent, so an executive can
+              ask where they trail their peers and what closing the gap is
+              worth.
+            </p>
+          </div>
+          <div class="case-result">
+            <p class="case-result-val">700,000 cells &rarr;&nbsp;1&nbsp;question</p>
+            <p class="case-result-desc">
+              eight years of public Medicare results, ready to ask about
+            </p>
+          </div>
+        </article>
+
+        <article class="case">
           <p class="case-kind">Frontend at scale</p>
           <div class="case-body">
             <h3 class="case-title">
@@ -236,24 +262,6 @@
           </div>
         </article>
 
-        <article class="case">
-          <p class="case-kind">Testing</p>
-          <div class="case-body">
-            <h3 class="case-title">CI from ten minutes to three</h3>
-            <p>
-              The slowdown was one I introduced, with integration tests that
-              mounted a heavy data grid on two-thread runners. I removed
-              duplicate suites, split unit and integration runs into separate
-              Vitest projects, moved from JSDOM to happy-dom, and wrote render
-              helpers that load providers only when a test needs them.
-            </p>
-          </div>
-          <div class="case-result">
-            <p class="case-result-val">10 &rarr; 3 min</p>
-            <p class="case-result-desc">for 1,000+ unit and 300 integration tests</p>
-          </div>
-        </article>
-
         <div class="more">
           <h3 class="subhead">Also built</h3>
           <ul class="brief">
@@ -282,8 +290,8 @@
               dashboard.
             </li>
             <li>
-              <b>Framework migration.</b> Next.js 14 to 16, React 19, Yarn PnP
-              to pnpm, Jest to Vitest.
+              <b>Framework and CI.</b> Next.js 14 to 16, React 19, Yarn PnP
+              to pnpm. Moved Jest to Vitest and cut CI from 10 minutes to 3.
             </li>
           </ul>
         </div>

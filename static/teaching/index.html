@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Teaching — Matt Wilson</title>
+    <meta
+      name="description"
+      content="Seven technical talks on git, coding agents, agent security and LLM evaluation, and how I prepare them: learn one, do one, teach one."
+    />
+    <link rel="canonical" href="https://mattwilson.io/teaching/" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://mattwilson.io/teaching/" />
+    <meta property="og:title" content="Learn one, do one, teach one" />
+    <meta
+      property="og:description"
+      content="Seven technical talks on git, coding agents, agent security and LLM evaluation, and how I prepare them: learn one, do one, teach one."
+    />
+    <meta property="og:image" content="https://mattwilson.io/og-image.png" />
+    <meta property="og:image:width" content="2400" />
+    <meta property="og:image:height" content="1260" />
+    <meta property="og:image:alt" content="Matt Wilson, full-stack software engineer" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Learn one, do one, teach one" />
+    <meta
+      name="twitter:description"
+      content="Seven technical talks on git, coding agents, agent security and LLM evaluation, and how I prepare them: learn one, do one, teach one."
+    />
+    <meta name="twitter:image" content="https://mattwilson.io/og-image.png" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <a href="#main" class="skip">Skip to content</a>
+
+    <!-- NAV -->
+    <nav class="nav" id="nav" aria-label="Primary">
+      <div class="nav-inner">
+        <a href="/" class="nav-logo">Matt Wilson</a>
+        <ul class="nav-links">
+          <li><a href="/#work">Work</a></li>
+          <li><a href="/#teams">Teams</a></li>
+          <li><a href="/#ai">AI</a></li>
+          <li><a href="/#path">Path</a></li>
+          <li><a href="/#writing">Writing</a></li>
+          <li><a href="/#toolkit">Toolkit</a></li>
+          <li><a href="/#outside">Outside</a></li>
+          <li>
+            <a href="/resume.pdf" target="_blank" rel="noopener">Resume</a>
+          </li>
+        </ul>
+        <a href="mailto:matt@mattwilson.io" class="nav-cta">Get in touch</a>
+      </div>
+    </nav>
+
+    <main id="main" class="wrap teaching">
+      <a href="/" class="article-back">&larr; Back to home</a>
+
+      <header class="section-head">
+        <p class="label">Teaching</p>
+        <h1 class="section-title">Learn one, do one, teach one</h1>
+        <p class="section-lead">
+          Medicine trains people with &ldquo;see one, do one, teach one.&rdquo;
+          I came to software from the clinic, and I kept a version of it. I
+          learn a topic from the people who know it best, prove it out in my
+          own work, then teach it to my team and the company.
+        </p>
+      </header>
+
+      <ol class="loop loop-3">
+        <li class="loop-step">
+          <h2 class="loop-name">Learn one</h2>
+          <p>
+            Go to the people who know it best. I read their papers, docs and
+            source, watch their talks, and take notes until I can explain it.
+          </p>
+        </li>
+        <li class="loop-step">
+          <h2 class="loop-name">Do one</h2>
+          <p>
+            Put it to work in my own setup and our codebase. I keep what
+            survives real use and write down where it breaks.
+          </p>
+        </li>
+        <li class="loop-step">
+          <h2 class="loop-name">Teach one</h2>
+          <p>
+            Write the outline, build the material, give the talk. The team
+            gets to start from what I learned, mistakes included.
+          </p>
+        </li>
+      </ol>
+
+      <section aria-labelledby="syllabus-title">
+        <h2 class="subhead" id="syllabus-title">Syllabus</h2>
+        <ol class="talks">
+          <li class="talk">
+            <h3 class="talk-title">Git worktrees for parallel work</h3>
+            <p class="talk-topics">
+              Object store versus working tree, <code>git worktree add</code>,
+              the bare-clone layout, and the fetch refspec a bare clone leaves
+              out.
+            </p>
+            <p class="talk-meta"><span>Engineering</span> <span>Aug 2026</span></p>
+          </li>
+          <li class="talk">
+            <h3 class="talk-title">From prompt engineering to harness engineering</h3>
+            <p class="talk-topics">
+              4,096-token windows, tool calls, MCP and RAG, where
+              auto-compaction fails, and the loops, sandboxes and verification
+              gates that came next.
+            </p>
+            <p class="talk-meta"><span>Engineering</span> <span>Aug 2026</span></p>
+          </li>
+          <li class="talk">
+            <h3 class="talk-title">Building agent skills</h3>
+            <p class="talk-topics">
+              What goes in a <code>SKILL.md</code>, how an agent decides to
+              load it, writing one from scratch, and iterating on it when it
+              misfires.
+            </p>
+            <p class="talk-meta"><span>Engineering</span> <span>Oct 2026</span></p>
+          </li>
+          <li class="talk">
+            <h3 class="talk-title">Hardening coding agents</h3>
+            <p class="talk-topics">
+              Which config files an agent reads and which one wins, permission
+              rules, OS-level sandboxing, org-managed policy, and keeping
+              sensitive data out of reach.
+            </p>
+            <p class="talk-meta"><span>Engineering</span> <span>Oct 2026</span></p>
+          </li>
+          <li class="talk">
+            <h3 class="talk-title">Context engineering for daily work</h3>
+            <p class="talk-topics">
+              Context windows and when to start over, a skill built live, and
+              one main file that routes to voice, glossary and formatting
+              files.
+            </p>
+            <p class="talk-meta"><span>Whole company</span> <span>Nov 2026</span></p>
+          </li>
+          <li class="talk">
+            <h3 class="talk-title">An agent-driven development loop</h3>
+            <p class="talk-topics">
+              Parallel sessions in tmux, tickets over MCP, plan-first steps,
+              hunk-by-hunk diff review, fuzzing, and agents that check the UI
+              as a real user.
+            </p>
+            <p class="talk-meta"><span>Engineering</span> <span>Dec 2026</span></p>
+          </li>
+          <li class="talk">
+            <h3 class="talk-title">Evaluating an LLM agent</h3>
+            <p class="talk-topics">
+              Stochastic output, the harness (system prompt, tools, checks,
+              loop), trace review, open and axial coding, and regression runs
+              against a fixed question bank.
+            </p>
+            <p class="talk-meta"><span>Whole company</span> <span>Dec 2026</span></p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="more" aria-labelledby="example-title">
+        <h2 class="subhead" id="example-title">
+          One talk, start to finish: evaluating an LLM agent
+        </h2>
+        <ul class="grid-3">
+          <li class="item">
+            <h3 class="item-title">Learned</h3>
+            <p>
+              Hamel Husain and Shreya Shankar on error analysis: read real
+              traces, write one note on the first failure, and only then build
+              categories and judges.
+            </p>
+          </li>
+          <li class="item">
+            <h3 class="item-title">Did</h3>
+            <p>
+              I recorded every run of our own AI agent as a trace, built a
+              queue where reviewers mark pass or fail with a note, and put
+              together the first question bank.
+            </p>
+          </li>
+          <li class="item">
+            <h3 class="item-title">Taught</h3>
+            <p>
+              Thirty minutes for the whole company, from why the same question
+              gets two answers to how we will count failures. It ended with a
+              plan for the first round of reviews.
+            </p>
+          </li>
+        </ul>
+      </section>
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="footer-wrap">
+      <div class="footer-inner">
+        <span class="footer-copy"
+          >&copy; 2026 Matt Wilson &middot; Built with Claude Code,
+          <a href="https://github.com/Mattwwilson34/matt-wilson-io" target="_blank" rel="noopener">source on GitHub</a></span
+        >
+        <nav class="footer-links" aria-label="Footer">
+          <a
+            href="https://linkedin.com/in/mattwwilson"
+            target="_blank"
+            rel="noopener"
+            >LinkedIn</a
+          >
+          <span class="footer-sep" aria-hidden="true">/</span>
+          <a
+            href="https://github.com/Mattwwilson34"
+            target="_blank"
+            rel="noopener"
+            >GitHub</a
+          >
+          <span class="footer-sep" aria-hidden="true">/</span>
+          <a href="mailto:matt@mattwilson.io">matt@mattwilson.io</a>
+        </nav>
+      </div>
+    </footer>
+
+    <script src="/main.js" defer></script>
+  </body>
+</html>

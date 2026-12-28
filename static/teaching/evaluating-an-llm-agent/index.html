@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Evaluating an LLM agent — Matt Wilson</title>
+    <meta
+      name="description"
+      content="Slides from my talk on evaluating an LLM agent: why the same question gets different answers, what a harness is, and how to fix one answer without breaking another."
+    />
+    <link rel="canonical" href="https://mattwilson.io/teaching/evaluating-an-llm-agent/" />
+
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://mattwilson.io/teaching/evaluating-an-llm-agent/" />
+    <meta property="og:title" content="Evaluating an LLM agent" />
+    <meta
+      property="og:description"
+      content="Slides from my talk on evaluating an LLM agent: why the same question gets different answers, what a harness is, and how to fix one answer without breaking another."
+    />
+    <meta property="og:image" content="https://mattwilson.io/og-image.png" />
+    <meta property="og:image:width" content="2400" />
+    <meta property="og:image:height" content="1260" />
+    <meta property="og:image:alt" content="Matt Wilson, full-stack software engineer" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Evaluating an LLM agent" />
+    <meta
+      name="twitter:description"
+      content="Slides from my talk on evaluating an LLM agent: why the same question gets different answers, what a harness is, and how to fix one answer without breaking another."
+    />
+    <meta name="twitter:image" content="https://mattwilson.io/og-image.png" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="slides.css" />
+  </head>
+  <body>
+    <a href="#main" class="skip">Skip to content</a>
+
+    <!-- NAV -->
+    <nav class="nav" id="nav" aria-label="Primary">
+      <div class="nav-inner">
+        <a href="/" class="nav-logo">Matt Wilson</a>
+        <ul class="nav-links">
+          <li><a href="/#work">Work</a></li>
+          <li><a href="/#teams">Teams</a></li>
+          <li><a href="/#teaching">Teaching</a></li>
+          <li><a href="/#ai">AI</a></li>
+          <li><a href="/#path">Path</a></li>
+          <li><a href="/#writing">Writing</a></li>
+          <li><a href="/#toolkit">Toolkit</a></li>
+          <li>
+            <a href="/resume.pdf" target="_blank" rel="noopener">Resume</a>
+          </li>
+        </ul>
+        <a href="mailto:matt@mattwilson.io" class="nav-cta">Get in touch</a>
+      </div>
+    </nav>
+
+    <main id="main" class="wrap deck">
+      <a href="/teaching/" class="article-back">&larr; All talks</a>
+
+      <header class="slide slide-cover" id="cover">
+        <p class="label">Slides &middot; December 2026</p>
+        <h1 class="section-title">Evaluating an LLM agent</h1>
+        <p class="section-lead">How to fix one answer without breaking another</p>
+      </header>
+
+      <section class="slide" id="fix-one-break-one" aria-labelledby="fix-one-break-one-title">
+        <p class="slide-num" aria-hidden="true">2 / 15</p>
+        <h2 class="slide-title" id="fix-one-break-one-title">Fix one answer, and another one breaks</h2>
+        <p class="slide-lead">The example here is a made-up agent that answers questions for the manager of 12 bike shops.</p>
+        <ol class="cards cards-4">
+          <li class="card"><h3 class="bad">Opposite answers</h3><p>Asked twice: &ldquo;Yes&rdquo; the first time, &ldquo;Not entirely&rdquo; the second.</p></li>
+          <li class="card"><h3 class="bad">&ldquo;No data&rdquo;</h3><p>Said a new shop had no sales, when it did.</p></li>
+          <li class="card"><h3 class="bad">Wrong yardstick</h3><p>Compared a small shop with the flagship store.</p></li>
+          <li class="card"><h3 class="bad">Changed its mind</h3><p>Contradicted its own answer one question later.</p></li>
+        </ol>
+        <p class="slide-point">Each fix was reasonable. Nothing told us what it had broken.</p>
+      </section>
+
+      <section class="slide" id="three-answers" aria-labelledby="three-answers-title">
+        <p class="slide-num" aria-hidden="true">3 / 15</p>
+        <h2 class="slide-title" id="three-answers-title">The same question can get three answers</h2>
+        <p class="slide-lead"><strong>A calculator is deterministic:</strong> the same input gives the same answer every time. <strong>A language model is stochastic:</strong> it picks each next word by probability, so answers vary.</p>
+        <ol class="cards cards-3">
+          <li class="card run"><h3 class="slide-tag">Run 1</h3><p class="ask">How is Elm Street doing?</p><p class="reply"><strong>Strong:</strong> sales beat last year by 8%, ahead of most shops your size.</p></li>
+          <li class="card run"><h3 class="slide-tag">Run 2</h3><p class="ask">How is Elm Street doing?</p><p class="reply"><strong>Mixed:</strong> sales are up on last year, but repairs are behind your other shops.</p></li>
+          <li class="card run"><h3 class="slide-tag">Run 3</h3><p class="ask">How is Elm Street doing?</p><p class="reply"><strong>Weak:</strong> repair income is in the bottom quarter and is holding the shop back.</p></li>
+        </ol>
+        <p class="slide-note">Made-up answers about a made-up shop. All three could come from the same data.</p>
+      </section>
+
+      <section class="slide" id="harness" aria-labelledby="harness-title">
+        <p class="slide-num" aria-hidden="true">4 / 15</p>
+        <h2 class="slide-title" id="harness-title">What you build around the model is the harness</h2>
+        <ul class="cards cards-4">
+          <li class="card"><h3>System prompt</h3><p>Who the agent is, how it should answer, and what it knows about this user.</p><p class="eg">&ldquo;Lead with a headline of 40 words or fewer.&rdquo;</p></li>
+          <li class="card"><h3>Tools</h3><p>Functions the model can ask your code to run.</p><p class="eg">&ldquo;Get last month&rsquo;s sales for Elm Street.&rdquo;</p></li>
+          <li class="card"><h3>Checks</h3><p>Rules every draft must pass before the user sees it.</p><p class="eg">&ldquo;Every number must match one a tool returned.&rdquo;</p></li>
+          <li class="card"><h3>The loop</h3><p>Call a tool, read the result, decide what to do next, until the answer is ready.</p><p class="eg">&ldquo;I have sales. Now I need repairs.&rdquo;</p></li>
+        </ul>
+        <p class="slide-point">You rent the model. The harness is the part you design, and the part you can fix.</p>
+      </section>
+
+      <section class="slide" id="tools" aria-labelledby="tools-title">
+        <p class="slide-num" aria-hidden="true">5 / 15</p>
+        <h2 class="slide-title" id="tools-title">Let code find the numbers and the model explain them</h2>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="An agent without and with tools">
+          <table class="compare">
+            <thead><tr><td></td><th scope="col">Without tools</th><th scope="col">With tools</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Who finds and calculates the numbers</th><td>The model</td><td>Your code</td></tr>
+              <tr><th scope="row">What the model does</th><td>Everything</td><td>Chooses the tools and writes the answer</td></tr>
+              <tr><th scope="row">Same question, asked twice</th><td>The numbers can change</td><td>Same tool call, same numbers</td></tr>
+              <tr><th scope="row">When a number is wrong</th><td>You guess why</td><td>You can trace it to a tool call</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="slide-lead">Tools do not remove the variation. The wording and the choice of tool can still change, so you still need to evaluate.</p>
+      </section>
+
+      <section class="slide" id="checks" aria-labelledby="checks-title">
+        <p class="slide-num" aria-hidden="true">6 / 15</p>
+        <h2 class="slide-title" id="checks-title">A failed check goes back to the model with the reason</h2>
+        <ul class="cards cards-3">
+          <li class="card"><h3 class="bad">Headline too long</h3><p>More than 40 words.</p></li>
+          <li class="card"><h3 class="bad">Unsupported number</h3><p>No tool returned it.</p></li>
+          <li class="card"><h3 class="bad">A bare &ldquo;Yes&rdquo; or &ldquo;No&rdquo;</h3><p>It has to say why.</p></li>
+        </ul>
+        <h3 class="slide-tag">One draft, step by step</h3>
+        <ol class="flow flow-4">
+          <li class="node"><strong>Draft</strong>headline is 52 words</li>
+          <li class="node node-bad"><strong>Check fails</strong>sent back: &ldquo;The headline has 52 words. Keep it to 40 or fewer.&rdquo;</li>
+          <li class="node"><strong>Model rewrites</strong>with the reason in hand</li>
+          <li class="node node-good"><strong>Check passes</strong>answer goes to the user</li>
+        </ol>
+        <p class="slide-lead">Checks like these are cheap ordinary code, so they can run on every answer.</p>
+      </section>
+
+      <section class="slide" id="loop" aria-labelledby="loop-title">
+        <p class="slide-num" aria-hidden="true">7 / 15</p>
+        <h2 class="slide-title" id="loop-title">The loop, from question to answer</h2>
+        <ol class="flow agent-loop">
+          <li class="node"><strong>Question</strong>&ldquo;Biggest opportunity?&rdquo;</li>
+          <li class="node"><strong>Context</strong>system prompt + chat</li>
+          <li class="node node-model"><strong>Model</strong>decides the next step</li>
+          <li class="node node-tool"><strong>Tool call</strong>find the biggest opportunity, then hand back the result</li>
+          <li class="node"><strong>Draft</strong>&ldquo;Repairs: $12K&rdquo;</li>
+          <li class="node"><strong>Checks</strong>does $12K match?</li>
+          <li class="node-fail"><strong>Fail:</strong> back to the model with the reason</li>
+          <li class="node node-good"><strong>Pass</strong>answer to the user</li>
+        </ol>
+      </section>
+
+      <section class="slide slide-key" id="method" aria-labelledby="method-title">
+        <p class="slide-num" aria-hidden="true">8 / 15</p>
+        <h2 class="slide-title" id="method-title">The method: error analysis in seven steps</h2>
+        <ol class="steps">
+          <li><strong>Find the experts</strong><span>people who know a good answer when they see one</span></li>
+          <li><strong>Build a question bank</strong><span>the questions real users ask</span></li>
+          <li><strong>Record every answer</strong><span>each full run is saved as a trace</span></li>
+          <li><strong>Review by hand</strong><span>pass or fail, with a short note</span></li>
+          <li><strong>Group the notes</strong><span>turn them into clear categories</span></li>
+          <li><strong>Count the failures</strong><span>so the data sets the priority</span></li>
+          <li><strong>Fix, then re-run the bank</strong><span>to see what improved and what broke</span></li>
+        </ol>
+      </section>
+
+      <section class="slide" id="baseline" aria-labelledby="baseline-title">
+        <p class="slide-num" aria-hidden="true">9 / 15</p>
+        <h2 class="slide-title" id="baseline-title">Start with a baseline: one question bank, saved runs</h2>
+        <ol class="flow flow-3">
+          <li class="node"><strong>Question bank</strong>real questions, plus the awkward ones</li>
+          <li class="node node-model"><strong>Agent</strong>answers every one</li>
+          <li class="node"><strong>Saved traces</strong>
+            <ul class="saved">
+              <li>How is Elm Street doing?</li>
+              <li>Biggest opportunity?</li>
+              <li>Repairs compared with similar shops?</li>
+              <li>How did the new shop do last year?</li>
+            </ul>
+          </li>
+        </ol>
+        <p class="slide-lead"><strong>A trace is the full record of a run:</strong> the question, every tool call and result, every check, and the answer. The saved set is the &ldquo;before&rdquo; that you measure each change against.</p>
+      </section>
+
+      <section class="slide" id="review" aria-labelledby="review-title">
+        <p class="slide-num" aria-hidden="true">10 / 15</p>
+        <h2 class="slide-title" id="review-title">A person who knows the subject reviews each trace</h2>
+        <div class="two">
+          <dl class="points">
+            <dt>Mark it pass or fail</dt><dd>Avoid a 1 to 5 score. It is harder to agree on and harder to act on.</dd>
+            <dt>Note the first thing that went wrong</dt><dd>Later mistakes often follow from it. Write one short note, then move on.</dd>
+            <dt>Do this step yourself</dt><dd>A model lacks your context and can call a bad answer fine.</dd>
+            <dt>Start with about 100 traces</dt><dd>That is the starting point Hamel Husain and Shreya Shankar suggest.</dd>
+          </dl>
+          <figure class="review">
+            <figcaption>Review &middot; trace 37 of 100</figcaption>
+            <p class="field"><b>Question</b>How do repairs at Elm Street compare?</p>
+            <p class="field"><b>Answer</b>Strong: repair income is above the average for all 12 shops.</p>
+            <p class="verdict"><span>Pass</span><span class="picked">&#10003; Fail</span><span>Can&rsquo;t judge</span></p>
+            <p class="field field-note"><b>Note</b>Compares with every shop. It should compare with shops the same size.</p>
+          </figure>
+        </div>
+      </section>
+
+      <section class="slide" id="categories" aria-labelledby="categories-title">
+        <p class="slide-num" aria-hidden="true">11 / 15</p>
+        <h2 class="slide-title" id="categories-title">Group the notes into categories you can act on</h2>
+        <div class="two">
+          <dl class="points">
+            <dt>Open coding</dt><dd>Read the traces and write free-form notes. No categories yet.</dd>
+            <dt>Axial coding</dt><dd>Group similar notes. A model can suggest groups, and a person makes them specific.</dd>
+            <dt>Keep a &ldquo;none of these&rdquo;</dt><dd>If it fills up, the categories are missing something.</dd>
+          </dl>
+          <ul class="codes">
+            <li><h3>Wrong comparison</h3><ul><li>Compared with the flagship store</li><li>Used all shops, not similar ones</li></ul></li>
+            <li><h3>Contradicts itself</h3><ul><li>Changed its answer a turn later</li><li>Headline and table disagree</li></ul></li>
+            <li><h3>Missing data</h3><ul><li>Said a new shop had no sales</li><li>Skipped a missing month silently</li></ul></li>
+            <li><h3>Not actionable</h3><ul><li>No target or dollar figure</li></ul></li>
+            <li><h3>Formatting</h3><ul><li>Unit printed twice</li></ul></li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="slide" id="count" aria-labelledby="count-title">
+        <p class="slide-num" aria-hidden="true">12 / 15</p>
+        <h2 class="slide-title" id="count-title">Count the failures, then fix the biggest group first</h2>
+        <div class="two two-chart">
+          <ul class="chart" aria-label="Failures by category">
+            <li><span class="chart-name">Wrong comparison</span><span class="chart-row"><svg class="bar" viewBox="0 0 16 1" preserveAspectRatio="none" aria-hidden="true"><rect width="14" height="1" /></svg><b>14</b></span></li>
+            <li><span class="chart-name">Contradicts itself</span><span class="chart-row"><svg class="bar" viewBox="0 0 16 1" preserveAspectRatio="none" aria-hidden="true"><rect width="9" height="1" /></svg><b>9</b></span></li>
+            <li><span class="chart-name">Missing data</span><span class="chart-row"><svg class="bar" viewBox="0 0 16 1" preserveAspectRatio="none" aria-hidden="true"><rect width="8" height="1" /></svg><b>8</b></span></li>
+            <li><span class="chart-name">Not actionable</span><span class="chart-row"><svg class="bar" viewBox="0 0 16 1" preserveAspectRatio="none" aria-hidden="true"><rect width="6" height="1" /></svg><b>6</b></span></li>
+            <li><span class="chart-name">Formatting</span><span class="chart-row"><svg class="bar" viewBox="0 0 16 1" preserveAspectRatio="none" aria-hidden="true"><rect width="3" height="1" /></svg><b>3</b></span></li>
+          </ul>
+          <div>
+            <p class="big"><strong>14 of 40</strong> failures share one cause: the wrong comparison</p>
+            <p>A simple count is enough. Weigh it against risk too: a rare failure can still be the one that costs you most.</p>
+          </div>
+        </div>
+        <p class="slide-note">Illustrative numbers: 100 traces reviewed, 40 failed, one category for each failure.</p>
+      </section>
+
+      <section class="slide" id="fix" aria-labelledby="fix-title">
+        <p class="slide-num" aria-hidden="true">13 / 15</p>
+        <h2 class="slide-title" id="fix-title">Use the simplest fix that works</h2>
+        <ol class="fixes">
+          <li><h3>Fix it directly</h3><div><p>Edit the prompt, or add or improve a tool.</p><p class="eg">Example: a tool that finds shops of a similar size</p></div></li>
+          <li><h3>Add a code check</h3><div><p>For length, format and structure. Cheap enough to run on every answer.</p><p class="eg">Example: reject a unit printed twice</p></div></li>
+          <li><h3>Add an AI judge</h3><div><p>For failures only judgment can catch. One judge per failure, tested against human reviews.</p><p class="eg">Example: does this answer contradict the last one?</p></div></li>
+        </ol>
+      </section>
+
+      <section class="slide" id="re-run" aria-labelledby="re-run-title">
+        <p class="slide-num" aria-hidden="true">14 / 15</p>
+        <h2 class="slide-title" id="re-run-title">Re-run the bank to see what improved and what broke</h2>
+        <div class="two two-chart">
+          <div>
+            <p class="legend"><span class="key key-before">Before</span><span class="key">After the fix</span></p>
+            <ul class="chart" aria-label="Failures by category, before and after the fix">
+              <li><span class="chart-name">Wrong comparison</span><span class="chart-row"><svg class="bar bar-before" viewBox="0 0 16 1" preserveAspectRatio="none" aria-hidden="true"><rect width="14" height="1" /></svg><b><span class="sr">Before: </span>14</b></span><span class="chart-row"><svg class="bar" viewBox="0 0 16 1" preserveAspectRatio="none" aria-hidden="true"><rect width="5" height="1" /></svg><b><span class="sr">After: </span>5</b></span></li>
+              <li><span class="chart-name">Contradicts itself</span><span class="chart-row"><svg class="bar bar-before" viewBox="0 0 16 1" preserveAspectRatio="none" aria-hidden="true"><rect width="9" height="1" /></svg><b><span class="sr">Before: </span>9</b></span><span class="chart-row"><svg class="bar" viewBox="0 0 16 1" preserveAspectRatio="none" aria-hidden="true"><rect width="8" height="1" /></svg><b><span class="sr">After: </span>8</b></span></li>
+              <li><span class="chart-name">Missing data</span><span class="chart-row"><svg class="bar bar-before" viewBox="0 0 16 1" preserveAspectRatio="none" aria-hidden="true"><rect width="8" height="1" /></svg><b><span class="sr">Before: </span>8</b></span><span class="chart-row"><svg class="bar" viewBox="0 0 16 1" preserveAspectRatio="none" aria-hidden="true"><rect width="8" height="1" /></svg><b><span class="sr">After: </span>8</b></span></li>
+              <li><span class="chart-name">Not actionable</span><span class="chart-row"><svg class="bar bar-before" viewBox="0 0 16 1" preserveAspectRatio="none" aria-hidden="true"><rect width="6" height="1" /></svg><b><span class="sr">Before: </span>6</b></span><span class="chart-row"><svg class="bar" viewBox="0 0 16 1" preserveAspectRatio="none" aria-hidden="true"><rect width="6" height="1" /></svg><b><span class="sr">After: </span>6</b></span></li>
+              <li><span class="chart-name">Formatting</span><span class="chart-row"><svg class="bar bar-before" viewBox="0 0 16 1" preserveAspectRatio="none" aria-hidden="true"><rect width="3" height="1" /></svg><b><span class="sr">Before: </span>3</b></span><span class="chart-row"><svg class="bar" viewBox="0 0 16 1" preserveAspectRatio="none" aria-hidden="true"><rect width="6" height="1" /></svg><b><span class="sr">After: </span>6</b></span></li>
+            </ul>
+          </div>
+          <dl class="points">
+            <dt>Wrong comparison: 14 to 5</dt><dd>The fix worked.</dd>
+            <dt class="bad">Formatting: 3 to 6</dt><dd>The fix broke something, and you know before users do.</dd>
+            <dt>The same run compares models</dt><dd>Try a cheaper one and see the quality and the cost side by side.</dd>
+          </dl>
+        </div>
+        <p class="slide-note">Illustrative numbers: the same 100 questions, before and after one change.</p>
+      </section>
+
+      <section class="slide slide-key" id="sources" aria-labelledby="sources-title">
+        <p class="slide-num" aria-hidden="true">15 / 15</p>
+        <h2 class="slide-title" id="sources-title">Learn it from the people I learned it from</h2>
+        <ul class="sources">
+          <li><span class="slide-tag">Article</span><div><a href="https://hamel.dev/blog/posts/field-guide/" class="link" target="_blank" rel="noopener">A Field Guide to Rapidly Improving AI Products</a><p>Hamel Husain</p></div></li>
+          <li><span class="slide-tag">Podcast</span><div><a href="https://www.youtube.com/watch?v=BsWxPI9UM4c" class="link" target="_blank" rel="noopener">Why AI evals are the hottest new skill for product builders</a><p>Lenny&rsquo;s Podcast with Hamel Husain and Shreya Shankar</p></div></li>
+          <li><span class="slide-tag">FAQ</span><div><a href="https://hamel.dev/blog/posts/evals-faq/" class="link" target="_blank" rel="noopener">LLM Evals FAQ</a><p>Hamel Husain and Shreya Shankar</p></div></li>
+        </ul>
+      </section>
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="footer-wrap">
+      <div class="footer-inner">
+        <span class="footer-copy"
+          >&copy; 2026 Matt Wilson &middot; Built with Claude Code,
+          <a href="https://github.com/Mattwwilson34/matt-wilson-io" target="_blank" rel="noopener">source on GitHub</a></span
+        >
+        <nav class="footer-links" aria-label="Footer">
+          <a
+            href="https://linkedin.com/in/mattwwilson"
+            target="_blank"
+            rel="noopener"
+            >LinkedIn</a
+          >
+          <span class="footer-sep" aria-hidden="true">/</span>
+          <a
+            href="https://github.com/Mattwwilson34"
+            target="_blank"
+            rel="noopener"
+            >GitHub</a
+          >
+          <span class="footer-sep" aria-hidden="true">/</span>
+          <a href="mailto:matt@mattwilson.io">matt@mattwilson.io</a>
+        </nav>
+      </div>
+    </footer>
+
+    <script src="/main.js" defer></script>
+    <script src="slides.js" defer></script>
+  </body>
+</html>

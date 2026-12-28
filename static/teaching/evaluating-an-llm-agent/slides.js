@@ -46,7 +46,8 @@ function update() {
   const line = window.innerHeight * 0.4;
   let i = slides.findLastIndex((s) => s.getBoundingClientRect().top <= line);
   const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
-  if (atEnd) i = slides.length - 1;
+  if (window.scrollY < 2) i = 0;
+  else if (atEnd) i = slides.length - 1;
   show(Math.max(i, 0));
 }
 
